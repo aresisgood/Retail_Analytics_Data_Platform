@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+.pytest_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv
+
+# Secrets
+.env
+
+# Data: 原始資料集與每日批次檔不進 git（CC BY 4.0，README 註明出處與下載方式）
+data/
+
+# dbt
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/

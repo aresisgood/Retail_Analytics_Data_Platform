@@ -1,0 +1,306 @@
+# Retail Analytics Data Platform — Spec
+
+> 本規格取代 `Retail_Analytics_Data_Platform_MVP.md` 的初版規劃。詞彙以 [CONTEXT.md](../CONTEXT.md) 為準，關鍵決策見 [docs/adr/](adr/)。
+
+## Problem Statement
+
+作者是轉職者，有 6 年以上百貨營業幹部到主管的經驗，已完成 Python AI 應用工程師培訓，目標是台灣的資料工程師（DE）與資料分析師（DA）職缺。目前的狀況是履歷會被點開，但沒有面試邀約。
+
+既有作品已經能證明 Python Pipeline 的工程能力（Idempotent、Checkpoint 續跑、pytest、GitHub Actions CI、Docker），但招募方還看不到以下能力：
+
+- **DE 方面**：資料倉儲與維度建模、SQL 轉換（dbt）、排程編排（Airflow）、增量載入，以及上雲的路徑。
+- **DA 方面**：從商業問題出發，用 SQL 得出結論和建議，並以 BI Dashboard 呈現給決策者。
+- **領域方面**：作者最大的差異化優勢是零售營運經驗，但這段經驗目前沒有任何資料作品可以佐證。
+
+同時，既有作品的主題（財經新聞分群、卡牌遊戲、AI 回覆工具）讓定位顯得分散，招募方難以一眼判斷作者要應徵的職位。
+
+## Solution
+
+建立一個以真實零售交易資料（UCI Online Retail II）為來源的資料平台，用同一個作品同時展示 DE 與 DA 能力，並以營業主管的視角串起整個專案。完整流程如下：
+
+1. 來源模擬器把資料集切成每日批次檔，模擬上游系統每天送檔。
+2. Python 驗證檔案 schema，把資料原封不動載入 PostgreSQL 的 raw schema，並記錄 Load Log。重複執行時不會重複寫入。
+3. dbt 依序完成 staging、清理、拒絕與標記、star schema、incremental fact，以及 KPI 和分析 marts，所有規則都有 dbt tests 驗證。
+4. 處理晚到取消：取消單可能在原訂單好幾天後才出現，需要另外對應與歸屬。
+5. 每次執行都產出 Run Summary（資料品質統計）。README 中的數字一律取自實際執行結果，不手寫。
+6. 以 5 個營業主管會問的商業問題為主軸，產出 RFM、Cohort、ABC、取消、檔期時段分析，每題都附 Key Finding 和建議行動。
+7. Power BI 三頁 Dashboard 只讀取 marts，不重複實作商業邏輯。
+8. Airflow 每日 DAG 負責編排，可用 catchup 重播歷史資料。GitHub Actions 在每次 push 時跑 pytest 和完整的 `dbt build`。
+9. 第二階段把同一套 dbt 模型部署到 BigQuery。
+
+招募方 clone repo 後，用單一指令就能在 Docker 中重現整個平台與所有數字。
+
+## User Stories
+
+### 招募方（DE 用人主管／面試官）
+
+1. As a DE 用人主管, I want README 第一屏就看到架構圖與技術棧, so that 我能在 30 秒內判斷這個作品是否與職缺相關
+2. As a DE 用人主管, I want 看到 raw → staging → clean → marts 的分層與 dbt lineage 圖, so that 我能判斷作者是否理解資料倉儲分層
+3. As a DE 用人主管, I want 看到 star schema 的 ER 圖與每張表的粒度說明, so that 我能確認作者會做維度建模
+4. As a DE 用人主管, I want 看到同一批檔案重跑兩次結果不變的證據, so that 我能相信作者理解 Idempotent
+5. As a DE 用人主管, I want 看到增量載入的設計與 Load Log, so that 我知道作者能處理每天進來的新資料
+6. As a DE 用人主管, I want 看到晚到取消如何處理的 ADR, so that 我能在面試中追問設計取捨
+7. As a DE 用人主管, I want 看到 rejected_transactions 與原因碼, so that 我知道異常資料可追蹤而非被默默丟棄
+8. As a DE 用人主管, I want 看到 dbt data tests 與 unit tests 的覆蓋範圍, so that 我能判斷資料品質是否被系統性驗證
+9. As a DE 用人主管, I want 看到 CI 綠燈且 CI 會實際 build 整個資料模型, so that 我知道模型隨時可重建
+10. As a DE 用人主管, I want 看到 Airflow DAG 的結構、retry 與 catchup, so that 我知道作者會做排程與編排
+11. As a DE 用人主管, I want 看到 Pipeline 可在沒有 Airflow 時以單一指令執行, so that 我知道編排與邏輯是解耦的
+12. As a DE 用人主管, I want 看到 ADR 說明為什麼選 ELT、Postgres、Airflow, so that 我能分辨作者是在做決策而非照教學
+13. As a DE 用人主管, I want 看到上 BigQuery 的路徑（或已完成的部署）, so that 我知道作者的模型可移植到雲端
+
+### 招募方（DA 用人主管／面試官）
+
+14. As a DA 用人主管, I want README 列出商業問題與 Key Findings, so that 我能直接看到作者的分析思維而不只是圖表
+15. As a DA 用人主管, I want 每個 Key Finding 附具體數字與建議行動, so that 我能判斷作者能否把數據轉成決策
+16. As a DA 用人主管, I want 看到 KPI 的明確定義（含母體與排除條件）, so that 我知道作者理解指標口徑
+17. As a DA 用人主管, I want 看到 RFM 分群與各群的規模和營收占比, so that 我能評估作者的客戶分析能力
+18. As a DA 用人主管, I want 看到 Cohort 留存矩陣, so that 我知道作者會做留存分析
+19. As a DA 用人主管, I want 看到 ABC／Pareto 商品分級, so that 我知道作者會做商品組合分析
+20. As a DA 用人主管, I want 看到取消分析（商品、國家、取消前經過天數）, so that 我知道作者會分析營收流失
+21. As a DA 用人主管, I want 看到檔期與時段分析, so that 我知道作者能提出營運排程建議
+22. As a DA 用人主管, I want 看到 Dashboard 截圖與操作 GIF, so that 我不用安裝 Power BI 就能評估視覺化能力
+23. As a DA 用人主管, I want 看到不完整期間（最後一個月）被正確排除或標示, so that 我知道作者不會做出誤導性的 MoM
+
+### HR／獵頭
+
+24. As an HR, I want repo 名稱與描述清楚寫出「零售」「資料工程」「資料分析」, so that 我能快速對應到職缺關鍵字
+25. As an HR, I want README 有一段非技術摘要, so that 我能理解這個專案在做什麼
+26. As an HR, I want 履歷上的專案描述與 README 數字一致, so that 我相信履歷內容的真實性
+
+### Reviewer（clone repo 的人）
+
+27. As a reviewer, I want 用一個指令啟動 Postgres 與 Pipeline, so that 我能在自己的電腦重現結果
+28. As a reviewer, I want 有下載與準備資料集的指令, so that 我不需要手動處理 xlsx
+29. As a reviewer, I want README 說明所需環境（Docker、記憶體）, so that 我知道能否在自己電腦執行
+30. As a reviewer, I want 執行完成後看到 Run Summary, so that 我能比對 README 中的數字
+31. As a reviewer, I want 不啟動 Airflow 也能跑完整 Pipeline, so that 我可以用較少資源驗證
+32. As a reviewer, I want 用一個指令跑所有測試, so that 我能驗證規則的正確性
+33. As a reviewer, I want 能開啟 dbt docs 網站, so that 我能瀏覽模型、欄位說明與 lineage
+
+### 作者（Pipeline Operator）
+
+34. As the operator, I want 來源模擬器把資料集切成每日批次檔, so that 我能模擬每天送檔
+35. As the operator, I want 載入前驗證欄位名稱與順序, so that 上游格式改變時整檔拒絕而不是寫入錯誤資料
+36. As the operator, I want 已載入且未變更的檔案自動跳過, so that 重跑不會重複寫入
+37. As the operator, I want 已載入但內容變更的檔案自動重新載入, so that 上游補檔時資料能被修正
+38. As the operator, I want 每個檔案的載入結果記錄在 Load Log, so that 我能追蹤失敗與重跑
+39. As the operator, I want 只處理新日期的資料, so that 每日執行時間不會隨歷史資料線性成長
+40. As the operator, I want 指定日期區間做 backfill, so that 我能補跑或重建特定期間
+41. As the operator, I want 每次執行產出 Run Summary, so that 我能監控資料品質趨勢
+42. As the operator, I want 失敗時 Airflow 自動 retry 並記錄失敗原因, so that 暫時性錯誤不需人工介入
+43. As the operator, I want 用一個指令從 raw 完整重建所有模型, so that 規則修改後能重算全部資料
+44. As the operator, I want 非商品代碼清單與 RFM 分群規則以 seed 維護, so that 調整規則不需改 SQL
+
+### 營業主管（Dashboard 使用者）
+
+45. As a 營業主管, I want 一頁看到 Net Revenue、訂單數、客戶數、AOV、MoM, so that 我能快速掌握營運狀況
+46. As a 營業主管, I want 看到月營收趨勢且不完整月份有標示, so that 我不會誤判業績下滑
+47. As a 營業主管, I want 知道前 20% 客戶貢獻多少營收, so that 我能決定 VIP 經營資源
+48. As a 營業主管, I want 知道哪些高價值客戶出現流失跡象, so that 我能優先做挽回
+49. As a 營業主管, I want 看到各月份新客的後續回購率, so that 我能評估拉新活動的長期效果
+50. As a 營業主管, I want 知道哪些商品是 A 級、哪些長尾商品貢獻極少, so that 我能調整商品組合
+51. As a 營業主管, I want 知道取消集中在哪些商品與國家, so that 我能找出出貨或商品問題
+52. As a 營業主管, I want 知道旺季開始的時間與最忙的星期和時段, so that 我能安排備貨與人力
+53. As a 營業主管, I want 看到國家別的營收、客戶數、AOV, so that 我能決定海外市場的經營重點
+54. As a 營業主管, I want 清楚看到訪客交易的營收占比, so that 我知道客戶分析的涵蓋範圍
+
+## Implementation Decisions
+
+### 架構與分層
+
+- 架構為 ELT（ADR 0001）。資料流：來源模擬器 → Landing 區 → Python Loader → raw schema → dbt（staging → intermediate → marts）→ Power BI。
+- 資料倉儲使用 PostgreSQL，schema 依層分開：`raw`、`staging`、`intermediate`、`marts`、`audit`（ADR 0002）。
+- 所有服務以 docker-compose 定義：Postgres（資料倉儲）、Pipeline 執行環境（Python + dbt）、Airflow（webserver/scheduler 與獨立的 metadata DB）。Airflow 使用獨立的 compose profile，不啟動時 Pipeline 仍可完整執行。
+- Python 套件管理使用 uv，Python 版本使用 3.12（同時相容 Airflow 與 dbt-postgres）。
+
+### 模組
+
+1. **來源模擬器（Source Simulator）**
+   - 介面：輸入資料集 xlsx（兩個工作表），輸出 Landing 區的每日批次檔（UTF-8 CSV），一個 InvoiceDate 日期一個檔案。
+   - 一次性工具，不屬於 Pipeline。輸出具確定性：同一份輸入永遠產生相同的檔案內容。
+   - 只負責切檔，不做任何清理（髒資料必須保留給 Pipeline 處理）。
+   - **工作表重疊規則**：兩個工作表在 2010-12-01 至 2010-12-09 的內容完全重複（見 [source-profile.md](source-profile.md)）。規則是：一個日期只要出現在後面的工作表（`Year 2010-2011`），就只取後面那張表的資料。這屬於「組裝來源」，不算清理；在同一張表內的重複列則照樣保留。
+   - 儲存格的值原樣轉成文字：整數寫成 `13085`，不寫成 `13085.0`；空值寫成空字串；日期時間寫成 `YYYY-MM-DD HH:MM:SS`；字串保留前後空白。
+   - 檔名為 `retail_YYYY-MM-DD.csv`，檔內列序依照來源工作表的原始順序。可以用 `--start`／`--end` 只輸出部分日期，模擬「資料逐日送達」。
+   - 另提供下載資料集的指令；原始資料不進 git。
+
+2. **Loader（Extract + Load）**：Python 中唯一屬於 Pipeline 的模組，對外只有兩個操作。
+   - `load(landing_dir, date_range=None)`：掃描 Landing 區，比對 Load Log 後載入新檔或變更檔，回傳本次載入結果（每個檔案的狀態與列數）。
+   - `status()`：回傳 Load Log 的內容。
+   - 規則：
+     - 驗證表頭必須完全等於預期的來源 schema；不符就整檔不載入，Load Log 記為 FAILED（原因碼 SCHEMA_MISMATCH）。
+     - 所有欄位以文字型別載入，加上 `_raw_row_id`、`_source_file`、`_row_number`、`_loaded_at`。
+     - 每個檔案的載入在同一個資料庫交易中完成，失敗就全部回滾。
+     - 檔案變更（checksum 不同）時，先刪除該檔的原始列再重新載入（ADR 0003）。
+   - 來源 schema：Invoice、StockCode、Description、Quantity、InvoiceDate、Price、Customer ID、Country。以第一次實際下載的檔案為準，若不同就更新 spec 與預期 schema。
+
+3. **dbt 專案**
+   - **staging**：一對一對應 raw 資料表。負責重新命名為 snake_case、去除空白、型別轉換（無法轉換時給 NULL 並保留原值），並把 Customer ID 由浮點字串正規化為整數字串。
+   - **intermediate**：判斷每一列的去向，結果只有四種：sales line、cancellation line、rejected、或保留但加上標記。判斷順序依序為：
+     1. `MISSING_INVOICE`、`MISSING_STOCK_CODE`、`INVALID_DATE`：缺少發票、缺少商品代碼、或日期無法解析
+     2. `DUPLICATE_RECORD`：所有來源欄位完全相同時，保留第一次出現的那列，其餘拒絕
+     3. `NON_MERCHANDISE`：stock_code 在非商品 seed 清單中
+     4. 取消判斷：Invoice 以 C 開頭時，數量為負就是取消明細；數量非負則拒絕為 `INVALID_QUANTITY`
+     5. 非取消的明細中，數量 ≤ 0 拒絕為 `INVALID_QUANTITY`
+     6. 非取消的明細中，單價 ≤ 0 拒絕為 `INVALID_PRICE`
+     7. 前面都通過、但缺少 Customer ID 的明細照常保留，另外標記 `MISSING_CUSTOMER`（ADR 0006）
+   - **marts，核心模型**：
+     - `dim_date`：以 date spine 產生，含 year、quarter、month、month_name、iso_week、day、day_of_week、is_weekend，並標示 `is_complete_month`
+     - `dim_customer`：Type 1，含 customer_id、country（取最新）、first_purchase_date、last_purchase_date，另有一筆 Unknown 成員
+     - `dim_product`：Type 1，stock_code 搭配最常出現的 description
+     - `fact_sales`：粒度為 sales line，含 invoice_no、customer_key、product_key、date_key、transaction_hour、quantity、unit_price、sales_amount（= quantity × unit_price）、is_guest
+     - `fact_cancellations`：粒度為 cancellation line，含 cancelled_amount（正數）、match_status、matched_sales_key、days_to_cancel（ADR 0004）
+   - **marts，品質與稽核**：`rejected_transactions`（raw_row_id、invoice_no、stock_code、reason_code、reason_message、source_file、created_at）、`data_quality_flags`、`audit.pipeline_run_summary`
+   - **marts，分析**：
+     - `mart_kpi_monthly`：Gross、Cancelled、Net Revenue、訂單數、已識別客戶數、AOV、Units Sold、MoM，並標示不完整期間
+     - `mart_customer_rfm`：RFM 分數與分群
+     - `mart_cohort_retention`：cohort_month、months_since_first、customers、retention_rate
+     - `mart_product_abc`：商品累積占比與 ABC 等級
+     - `mart_cancellation_analysis`：依原訂單日期重述，只用於分析
+     - `mart_time_patterns`：月、週、星期、時段
+     - `mart_country`：國家別營收、客戶數、AOV
+   - **incremental 策略**：`fact_sales` 與 `fact_cancellations` 為 incremental model，unique key 為來源列的 `_raw_row_id`（重複列以第一次出現者為準）。每次執行處理「上次處理後新載入的原始列」；dbt 搭配 full-refresh 參數時從 raw 完整重建。
+   - **seeds**：非商品 stock_code 清單、RFM 分數對應分群的規則。
+   - **dbt 變數**：ABC 分級門檻（預設 0.80、0.95），RFM 參考日（預設為資料最大日期的隔天）。
+
+### KPI 定義
+
+| KPI | 定義 | 母體 |
+|---|---|---|
+| Gross Revenue | SUM(fact_sales.sales_amount) | 含訪客交易 |
+| Cancelled Revenue | SUM(fact_cancellations.cancelled_amount) | 含訪客交易 |
+| Net Revenue | Gross − Cancelled，各自依事件發生日歸屬期間 | 含訪客交易 |
+| Orders | COUNT(DISTINCT fact_sales.invoice_no) | 含訪客交易 |
+| AOV | Gross Revenue ÷ Orders | 含訪客交易 |
+| Units Sold | SUM(fact_sales.quantity) | 含訪客交易 |
+| Unique Customers | COUNT(DISTINCT customer_id) | 僅已識別客戶 |
+| MoM Growth | (本月 Net − 上月 Net) ÷ 上月 Net | 不完整月份不計算 |
+| Repeat Purchase Rate | 訂單數 ≥ 2 的客戶 ÷ 已識別客戶數 | 僅已識別客戶 |
+
+- RFM：Recency 為參考日減去最後購買日，Frequency 為不同訂單數，Monetary 為客戶的 Net Revenue。三項各以五分位給 1–5 分，再依 seed 規則對應到五個分群。門檻依資料分布決定，不手寫固定數值。
+- Cohort：以首購月份分群，計算第 0 至第 N 個月的留存率。
+- ABC：商品依 Gross Revenue 由高到低排序並計算累積占比，再依 dbt 變數的門檻分級。
+
+### 商業問題（DA 主軸）
+
+1. **營收集中度與流失風險**：前 20% 已識別客戶貢獻多少營收？VIP／Loyal 客群中有多少人已落入 At Risk？
+2. **回購與留存**：各月份新客在之後幾個月的留存率是多少？哪些 cohort 表現特別好或特別差？
+3. **商品組合**：A 級商品占多少 SKU、貢獻多少營收？C 級長尾商品的 SKU 數與營收占比是多少？
+4. **取消與退貨**：取消率最高的商品與國家是哪些？Cancelled Revenue 占比多少？取消多半在下單後幾天內發生？
+5. **檔期與時段**：旺季從哪個月開始？營收集中在哪些星期與時段？
+
+每題都必須在 README 的 Key Findings 寫出：實際數字（取自 marts 查詢結果）、一句結論、一個建議行動。
+
+### Run Summary
+
+- 每次 Pipeline Run 寫入一列到 `audit.pipeline_run_summary`，欄位包括：
+  - 時間戳記與本次處理的檔案數
+  - Input Rows、Accepted Sales Lines、Cancellation Lines、Rejected Rows（含各原因碼的數量）、Duplicate Rows、Missing Customer Rows
+  - Cancellation MATCHED 比例、訪客交易營收占比
+- 另提供一個報表指令，把最新的 Run Summary 與 KPI 匯出成 Markdown，供 README 引用。README 不手寫任何資料統計數字。
+
+### Airflow（ADR 0005）
+
+- 一個每日 DAG，task 依序為：偵測當日批次檔 → Loader → `dbt build` → 寫入 Run Summary。
+- 每個 task 都設定 retry；失敗原因寫入 log 與 Run Summary。
+- 開啟 catchup，依資料集的日期範圍逐日重播。
+- DAG 只負責呼叫 Loader 與 dbt，不包含任何商業邏輯。
+
+### Power BI
+
+- 只匯入 marts 資料表。DAX 只做加總與篩選，KPI 邏輯一律在 SQL 中定義。
+- 三頁內容：
+  - **Executive Overview**：KPI 卡片、月營收趨勢（標示不完整月份）、國家別營收、Top 商品、訪客交易占比
+  - **Customer Analysis**：RFM 分群、Cohort 留存熱力圖、回購率、客戶營收分布、客戶地理分布
+  - **Product & Sales Analysis**：ABC 分級、Top 商品、數量、時段熱力圖、取消分析
+- 交付物：`.pbix` 檔、三頁截圖、一個操作 GIF、匯出的 PDF。
+
+### CI
+
+- GitHub Actions 在 push 與 PR 時執行：
+  1. lint
+  2. pytest
+  3. 在 Postgres service container 上，以合成的 fixture 批次檔執行完整的 `dbt build`（含 data tests 與 unit tests）
+
+### 文件
+
+- README 依序包含：非技術摘要、架構圖、Dataset 與授權、Tech Stack、資料模型（ER 圖）、ELT 流程、Data Quality 規則、KPI 定義、商業問題與 Key Findings、Dashboard、How to Run、Test、專案結構、ADR 索引。
+- CONTEXT.md 維護領域詞彙；ADR 記錄所有重要決策。
+
+## Testing Decisions
+
+### 好測試的原則
+
+- 只測對外行為（給定輸入檔案 → 資料庫中的結果），不測內部函式與 SQL 寫法。重構 SQL 或 Python 時，測試不應該需要修改。
+- 測試資料使用手工建立的合成 fixture 批次檔，與來源 schema 相同，每種邊界情況至少一列，例如：
+  - 取消、晚到取消、無法對應的取消
+  - 重複列、非商品代碼
+  - 負數量、零單價、缺少 Customer ID
+  - 無法解析的日期、欄位錯誤的檔案
+- 不使用真實資料集做自動化測試，以確保測試快速且結果固定。
+
+### 測試 seam（共三個，由高到低）
+
+1. **端到端 Pipeline seam（主要）**
+   - 做法：給定一組 fixture 批次檔，執行一次完整的 Pipeline Run（Loader 加 `dbt build`），再對 marts 與 Run Summary 下斷言。
+   - 驗證內容：
+     - 各原因碼的數量、fact 列數、Net Revenue
+     - 取消的 MATCHED／UNMATCHED 結果
+     - 不完整月份不計算 MoM
+   - 包含兩個 Idempotent 驗收情境：
+     - 同一組檔案跑兩次，所有 marts 完全相同
+     - 修改一個檔案後重跑，只有該檔案相關的結果改變
+   - 以 pytest 驅動，連接真實的 Postgres（本機使用 docker-compose，CI 使用 service container）。
+2. **Loader seam**：透過 `load()` 和 `status()` 測試 schema 驗證、跳過、重新載入、交易回滾與 Load Log 狀態，同樣連接真實的 Postgres。
+3. **dbt 模型 seam**：
+   - 以 dbt unit tests 驗證個別商業規則，包括 sales_amount、拒絕的判斷順序、取消對應、RFM 分群對應、ABC 分級、MoM 與不完整期間
+   - 以 dbt data tests 驗證約束：not null、unique、relationships、accepted values、數值範圍
+
+### Prior art
+
+- 作者的 PTCG_Pocket_DataBrowser 專案：162 個 pytest 測試，GitHub Actions 在 Python 3.11 和 3.12 上執行。
+- JustMarket 專案：以 Golden Set 驗證資料品質的做法，延伸為本專案的 fixture 批次檔。
+
+## Out of Scope
+
+- Apache Spark、Kafka、串流或即時處理、Kubernetes
+- AWS 與 Azure；GCP 只做 BigQuery 部署，而且放在第二階段
+- 機器學習模型、預測、LLM、生成式 AI
+- SCD Type 2（客戶與商品維度採用 Type 1）
+- Power BI Service 發佈與權限管理（除非作者有可用的機構帳號）
+- 外部通知整合（Slack、Email）
+- 資料集以外的資料來源，以及任何個資處理
+- 履歷與 GitHub 個人頁的改寫：另行處理，不屬於本 repo
+
+## Further Notes
+
+- **排程**（每週約 15 小時）：
+  - W1：Loader、來源模擬器、pytest
+  - W2：dbt 建模與測試
+  - W3：分析 marts、Power BI、Key Findings
+  - W4：Airflow、CI、README、ADR，以及兩個版本的履歷專案描述 → 開始投遞
+  - 第二階段：BigQuery
+  - 若進度落後，Airflow 第一個延後；CI 與 README 不可刪減。
+  - 若學習速度比預期慢，整體排程可從 4 週延長為 5 週，但不可為了趕進度跳過理解。
+- **每週學習項目**（用到某個工具前，先學它的核心概念）：
+  - W1：完成 dbt 官方免費課程 dbt Fundamentals（dbt Learn）
+  - W2：邊做邊讀官方文件的 incremental models、unit tests、seeds
+  - W3：完成 Airflow 官方 tutorial，或 Astronomer Academy 的免費入門課
+  - W4：不安排新的學習，專心完成交付物
+- **合作方式**：
+  - 核心邏輯由作者自己撰寫，Claude 負責出題、解釋與 review。核心邏輯包括 Loader 的 Idempotent 規則、dbt 的拒絕判斷順序、incremental 設定、取消對應、RFM、ABC 與 Cohort。
+  - 樣板類工作可由 Claude 產生，例如 docker-compose、CI 設定、專案骨架，但作者必須能逐段說明其用途。
+- **每週面試自我檢核**：每週結束時，Claude 依當週實作內容出 5–8 題面試題，作者不看筆記能回答，該週才算完成。
+  - 履歷上只列出作者已能回答相關追問的技術。
+- **完成標準**：
+  - 單一指令可從空資料庫重建全部資料
+  - 兩個 Idempotent 驗收情境通過
+  - CI 綠燈
+  - Dashboard 三頁完成
+  - README 中所有數字都來自 Run Summary 匯出
+  - 5 個商業問題各有 Key Finding 與建議行動
+  - ADR 0004 已依實際資料改為 Accepted 或完成修正
+  - 每週的面試自我檢核都已通過
+- **資料授權**：UCI Online Retail II 採用 CC BY 4.0，README 必須註明出處。原始資料與每日批次檔不進 git。
+- **已驗證（2026-11-04）**：來源欄位名稱、資料筆數、日期範圍、非商品代碼候選，見 [source-profile.md](source-profile.md)。來源 schema 與預期一致。待作者決定：工作表重疊的處理規則、StockCode 是否轉大寫、非商品 seed 的最終清單（包括禮券）。
+- **相關整理**：MOI Area Insight Pipeline 專案暫停並設為 private，其品質閘門與 ADR 的做法已沿用到本專案。

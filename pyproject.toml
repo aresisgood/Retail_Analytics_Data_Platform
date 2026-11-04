@@ -1,0 +1,41 @@
+[project]
+name = "retail-platform"
+version = "0.1.0"
+description = "Retail analytics data platform: daily batch ELT on UCI Online Retail II with PostgreSQL, dbt, Airflow and Power BI"
+readme = "README.md"
+authors = [
+    { name = "aresisgood", email = "ares1991723@gmail.com" }
+]
+requires-python = ">=3.12,<3.13"
+# Pipeline 執行期依賴：只有 Loader 需要的東西
+dependencies = [
+    "psycopg[binary]>=3.2",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "ruff>=0.8",
+]
+# 來源模擬器（一次性工具，不屬於 Pipeline）才需要讀 xlsx
+tools = [
+    "openpyxl>=3.1",
+    "pandas>=2.2",
+]
+
+[tool.uv]
+default-groups = ["dev", "tools"]
+
+[build-system]
+requires = ["uv_build>=0.12.5,<0.13.0"]
+build-backend = "uv_build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
