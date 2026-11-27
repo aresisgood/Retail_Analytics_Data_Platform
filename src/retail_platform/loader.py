@@ -10,8 +10,12 @@ Pipeline 中唯一的 Python 模組。只負責「搬運」與「記帳」，不
 連線：使用 libpq 標準環境變數（PGHOST、PGPORT、PGDATABASE、PGUSER、PGPASSWORD），
 程式中以 psycopg.connect("") 連線，本機、測試、CI、Docker 都不需要改程式。
 
-本檔為骨架：資料型別與函式簽名已定好，標示 TODO(作者) 的部分由作者實作。
-Ticket 01 的範圍：首次載入 + Load Log。跳過、重載、SCHEMA_MISMATCH、date_range 屬於 Ticket 02。
+每個檔案的處理（ADR 0003）：
+    未載入過                    → 載入（LOADED）
+    最新一筆 LOADED 的 checksum 相同 → 跳過（SKIPPED，不寫 Load Log）
+    checksum 不同               → 同一個交易中刪除舊列後重新載入（LOADED）
+    表頭不符                    → 整檔不載入（FAILED / SCHEMA_MISMATCH）
+    載入途中失敗                → 整檔回滾（FAILED / LOAD_ERROR），繼續處理下一個檔案
 """
 
 from __future__ import annotations
@@ -43,7 +47,7 @@ class FileResult:
     """load() 對單一檔案的處理結果。"""
 
     source_file: str
-    status: str  # Ticket 01："LOADED"。Ticket 02 會加上 "SKIPPED"、"FAILED"
+    status: str  # "LOADED"、"SKIPPED" 或 "FAILED"
     row_count: int | None
 
 
@@ -76,8 +80,23 @@ def load(
     with psycopg.connect("", autocommit=True) as conn:
         ensure_tables(conn)
         results = []
+
         for path, batch_date in find_batch_files(landing_dir):
-            results.append(load_file(conn, path, batch_date))
+            if date_range is not None:
+                start, end = date_range
+                if not (start <= batch_date <= end):
+                    # 不在指定日期範圍就不處理（不是 SKIPPED，也不出現在回傳結果）
+                    continue
+
+            checksum = file_checksum(path)
+            latest_checksum = latest_loaded_checksum(conn, path.name)
+
+            if latest_checksum == checksum:
+                # 已載入過、且檔案沒變動，就跳過
+                results.append(FileResult(source_file=path.name, status="SKIPPED", row_count=None))
+                continue
+
+            results.append(load_file(conn, path, batch_date, checksum))
 
     return results
 
@@ -156,35 +175,119 @@ def file_checksum(path: Path) -> str:
         return hashlib.file_digest(f, "sha256").hexdigest()
 
 
+def latest_loaded_checksum(conn: psycopg.Connection, source_file: str) -> str | None:
+    """該檔名最新一筆 LOADED 的 checksum；從未載入過就回傳 None。"""
+    row = conn.execute(
+        "SELECT checksum FROM audit.etl_load_log"
+        " WHERE source_file = %s AND status = 'LOADED'"
+        " ORDER BY load_id DESC LIMIT 1",
+        (source_file,),
+    ).fetchone()
+
+    if row is None:
+        return None
+    return row[0]
+
+
 def raw_row_id(source_file: str, row_number: int) -> str:
     """Raw Row ID：「檔名:列序」，列序從 1 開始、表頭不算。例：retail_2010-12-01.csv:1"""
     return f"{source_file}:{row_number}"
 
 
-def load_file(conn: psycopg.Connection, path: Path, batch_date: date) -> FileResult:
-    """在同一個交易中載入一個檔案：寫入所有原始列，並新增一筆 Load Log。"""
+def write_load_log(
+    conn: psycopg.Connection,
+    *,
+    source_file: str,
+    batch_date: date,
+    checksum: str,
+    row_count: int | None,
+    status: str,
+    reason_code: str | None,
+    message: str | None,
+    started_at: datetime,
+) -> None:
+    """新增一筆 Load Log。finished_at 就是寫入當下的時間，與 started_at 用同一個時鐘。"""
+    conn.execute(
+        "INSERT INTO audit.etl_load_log"
+        " (source_file, batch_date, checksum, row_count, status,"
+        " reason_code, message, started_at, finished_at)"
+        " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
+        (
+            source_file,
+            batch_date,
+            checksum,
+            row_count,
+            status,
+            reason_code,
+            message,
+            started_at,
+            datetime.now(UTC),
+        ),
+    )
+
+
+def load_file(conn: psycopg.Connection, path: Path, batch_date: date, checksum: str) -> FileResult:
+    """載入一個檔案。刪除舊列、寫入原始列、寫 LOADED 紀錄在同一個交易中；
+    失敗時交易回滾，FAILED 紀錄寫在交易外，才不會跟著被回滾。"""
     started_at = datetime.now(UTC)
-    checksum = file_checksum(path)
     source_file = path.name
     columns = ", ".join(f'"{col}"' for col in COPY_COLUMNS)
     row_count = 0
 
-    with conn.transaction():
-        with path.open(newline="", encoding="utf-8") as f:
-            reader = csv.reader(f)
-            next(reader)
-            with conn.cursor().copy(f"COPY {RAW_TABLE} ({columns}) FROM STDIN") as copy:
-                for row_number, row in enumerate(reader, start=1):
-                    copy.write_row(
-                        [*row, raw_row_id(source_file, row_number), source_file, row_number]
-                    )
-                    row_count += 1
-        finished_at = datetime.now(UTC)
-        conn.execute(
-            "INSERT INTO audit.etl_load_log"
-            " (source_file, batch_date, checksum, row_count, status, started_at, finished_at)"
-            " VALUES (%s, %s, %s, %s, %s, %s, %s)",
-            (source_file, batch_date, checksum, row_count, "LOADED", started_at, finished_at),
-        )
+    with path.open(newline="", encoding="utf-8") as f:
+        reader = csv.reader(f)
+
+        try:
+            header = next(reader, None)
+            if header != SOURCE_HEADER:
+                write_load_log(
+                    conn,
+                    source_file=source_file,
+                    batch_date=batch_date,
+                    checksum=checksum,
+                    row_count=None,
+                    status="FAILED",
+                    reason_code="SCHEMA_MISMATCH",
+                    message=f"表頭不符: 預期 {SOURCE_HEADER}，實際 {header}",
+                    started_at=started_at,
+                )
+                return FileResult(source_file=source_file, status="FAILED", row_count=None)
+
+            with conn.transaction():
+                conn.execute(
+                    "DELETE FROM raw.retail_transactions WHERE _source_file = %s", (source_file,)
+                )
+                with conn.cursor().copy(f"COPY {RAW_TABLE} ({columns}) FROM STDIN") as copy:
+                    for row_number, row in enumerate(reader, start=1):
+                        copy.write_row(
+                            [*row, raw_row_id(source_file, row_number), source_file, row_number]
+                        )
+                        row_count += 1
+
+                write_load_log(
+                    conn,
+                    source_file=source_file,
+                    batch_date=batch_date,
+                    checksum=checksum,
+                    row_count=row_count,
+                    status="LOADED",
+                    reason_code=None,
+                    message=None,
+                    started_at=started_at,
+                )
+
+        except Exception as exc:
+            write_load_log(
+                conn,
+                source_file=source_file,
+                batch_date=batch_date,
+                checksum=checksum,
+                row_count=None,
+                status="FAILED",
+                reason_code="LOAD_ERROR",
+                message=str(exc),
+                started_at=started_at,
+            )
+            return FileResult(source_file=source_file, status="FAILED", row_count=None)
 
     return FileResult(source_file=source_file, status="LOADED", row_count=row_count)

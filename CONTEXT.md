@@ -34,7 +34,7 @@
 | 詞彙 | 英文 | 定義 |
 |---|---|---|
 | 拒絕列 | Rejected Row | 不進入 fact 的原始列，存於 rejected_transactions，附原因碼與說明。 |
-| 原因碼 | Reason Code | 拒絕或標記的原因，如 INVALID_PRICE、INVALID_QUANTITY、INVALID_DATE、DUPLICATE_RECORD、MISSING_INVOICE、MISSING_STOCK_CODE、NON_MERCHANDISE、SCHEMA_MISMATCH。 |
+| 原因碼 | Reason Code | 拒絕或標記的原因，如 INVALID_PRICE、INVALID_QUANTITY、INVALID_DATE、DUPLICATE_RECORD、MISSING_INVOICE、MISSING_STOCK_CODE、NON_MERCHANDISE、SCHEMA_MISMATCH、LOAD_ERROR。 |
 | 標記 | Data Quality Flag | 資料被保留但有疑慮（如 MISSING_CUSTOMER），存於 data_quality_flags。 |
 | 不完整期間 | Incomplete Period | 資料未涵蓋整個月／週的期間（如資料集最後一個月只到 12/9）。比較型 KPI 必須排除或標示。 |
 

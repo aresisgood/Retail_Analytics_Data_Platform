@@ -131,7 +131,9 @@
      - 驗證表頭必須完全等於預期的來源 schema；不符就整檔不載入，Load Log 記為 FAILED（原因碼 SCHEMA_MISMATCH）。
      - 所有欄位以文字型別載入，加上 `_raw_row_id`、`_source_file`、`_row_number`、`_loaded_at`。
      - 每個檔案的載入在同一個資料庫交易中完成，失敗就全部回滾。
+     - 其他載入失敗（檔案無法解碼、COPY 出錯等）：該檔整個回滾，Load Log 記為 FAILED（原因碼 LOAD_ERROR，message 保留錯誤訊息），並繼續處理下一個檔案。
      - 檔案變更（checksum 不同）時，先刪除該檔的原始列再重新載入（ADR 0003）。
+     - `date_range` 為 `(起日, 迄日)`，頭尾都包含；區間外的檔案不處理，也不出現在回傳結果中。
    - 來源 schema：Invoice、StockCode、Description、Quantity、InvoiceDate、Price、Customer ID、Country。已與實際下載的檔案核對一致（2026-11-04）。
    - 設計決定（2026-11-06）：
      - raw 表為 `raw.retail_transactions`。8 個來源欄位名稱與來源完全相同（包括 `"Customer ID"`），全部為 TEXT，不設長度；空欄位存為空字串，不存為 NULL。改名一律在 staging 進行。
