@@ -17,6 +17,9 @@ wheels/
 # Data: 原始資料集與每日批次檔不進 git（CC BY 4.0，README 註明出處與下載方式）
 data/
 
+# 本機工作筆記（ticket 草稿等），不進 git
+.scratch/
+
 # dbt
 dbt/target/
 dbt/logs/
