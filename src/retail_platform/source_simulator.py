@@ -19,16 +19,8 @@ from pathlib import Path
 
 import openpyxl
 
-SOURCE_HEADER = [
-    "Invoice",
-    "StockCode",
-    "Description",
-    "Quantity",
-    "InvoiceDate",
-    "Price",
-    "Customer ID",
-    "Country",
-]
+from retail_platform.source_schema import SOURCE_HEADER
+
 DATE_COLUMN = SOURCE_HEADER.index("InvoiceDate")
 FILE_PATTERN = "retail_{:%Y-%m-%d}.csv"
 

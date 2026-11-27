@@ -132,7 +132,17 @@
      - 所有欄位以文字型別載入，加上 `_raw_row_id`、`_source_file`、`_row_number`、`_loaded_at`。
      - 每個檔案的載入在同一個資料庫交易中完成，失敗就全部回滾。
      - 檔案變更（checksum 不同）時，先刪除該檔的原始列再重新載入（ADR 0003）。
-   - 來源 schema：Invoice、StockCode、Description、Quantity、InvoiceDate、Price、Customer ID、Country。以第一次實際下載的檔案為準，若不同就更新 spec 與預期 schema。
+   - 來源 schema：Invoice、StockCode、Description、Quantity、InvoiceDate、Price、Customer ID、Country。已與實際下載的檔案核對一致（2026-11-04）。
+   - 設計決定（2026-11-06）：
+     - raw 表為 `raw.retail_transactions`。8 個來源欄位名稱與來源完全相同（包括 `"Customer ID"`），全部為 TEXT，不設長度；空欄位存為空字串，不存為 NULL。改名一律在 staging 進行。
+     - 追蹤欄位：`_raw_row_id`（TEXT，主鍵）、`_source_file`、`_row_number`、`_loaded_at`（TIMESTAMPTZ）。
+     - Raw Row ID 為 `檔名:列序`，例如 `retail_2010-12-01.csv:1`。列序從 1 開始，表頭不算。不用 hash，因為人看得懂、可以直接追溯，而且跨資料庫相容。
+     - Load Log 為 `audit.etl_load_log`，採 append-only：每次載入嘗試新增一列，不更新舊列。欄位有 load_id、source_file、batch_date、checksum（檔案原始 bytes 的 SHA-256）、row_count、status、reason_code、message、started_at、finished_at。「跳過」不寫入 Load Log，只出現在 `load()` 的回傳值中。
+     - 判斷是否載入時，只看該檔名最新一筆 LOADED 的 checksum。FAILED 不算載入過。
+     - 以 `COPY` 寫入 raw。
+     - schema 與資料表由 Loader 以 `IF NOT EXISTS` 自行建立（誰寫入，誰定義），不使用 Postgres 的 init script，因為它只在資料卷第一次建立時執行。
+     - 連線使用 libpq 標準環境變數（PG*）。
+     - 只處理檔名符合 `retail_YYYY-MM-DD.csv` 的檔案，其他檔案（例如寫到一半的 `.csv.tmp`）一律忽略。
 
 3. **dbt 專案**
    - **staging**：一對一對應 raw 資料表。負責重新命名為 snake_case、去除空白、型別轉換（無法轉換時給 NULL 並保留原值），並把 Customer ID 由浮點字串正規化為整數字串。

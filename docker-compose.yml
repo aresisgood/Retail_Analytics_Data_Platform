@@ -1,4 +1,5 @@
 # 資料倉儲（MVP 階段只有 Postgres；Pipeline 映像與 Airflow profile 之後再加，見 docs/spec.md）
+# raw / audit 的 schema 與資料表由 Loader 自己建立，不使用 docker-entrypoint-initdb.d
 services:
   warehouse:
     image: postgres:16
@@ -8,11 +9,9 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-retail}
       POSTGRES_DB: ${POSTGRES_DB:-retail_dw}
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${POSTGRES_PORT:-5433}:5432"
     volumes:
       - warehouse_data:/var/lib/postgresql/data
-      # 只在資料卷第一次建立時執行：建立 raw / audit schema
-      - ./warehouse/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s

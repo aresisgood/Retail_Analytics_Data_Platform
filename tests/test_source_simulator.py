@@ -9,7 +9,8 @@ from pathlib import Path
 import openpyxl
 import pytest
 
-from retail_platform.source_simulator import SOURCE_HEADER, simulate
+from retail_platform.source_schema import SOURCE_HEADER
+from retail_platform.source_simulator import simulate
 
 S1 = "Year 2009-2010"
 S2 = "Year 2010-2011"
