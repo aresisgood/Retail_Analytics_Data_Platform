@@ -24,3 +24,6 @@ data/
 dbt/target/
 dbt/logs/
 dbt/dbt_packages/
+
+# Claude Code subagent worktrees (temporary)
+.claude/worktrees/

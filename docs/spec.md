@@ -174,16 +174,30 @@
        - 取消對應規則只寫在 intermediate 的 `int_cancellations_matched`：比的是時間（不只日期）、同時間取載入順序較晚者、同一筆銷售可被多筆取消對到
        - `matched_sales_key` = 原訂單銷售明細的 raw_row_id（fact_sales 的 unique key）；`days_to_cancel` 為日曆天，同日取消為 0
        - 真實資料：17,915 列取消，MATCHED 88.54%（金額 93.09%），Cancelled Revenue 716,462.57；同日與晚到取消的分布見 ADR 0004
-   - **marts，品質與稽核**：`rejected_transactions`（raw_row_id、invoice_no、stock_code、reason_code、reason_message、source_file、created_at）、`data_quality_flags`、`audit.pipeline_run_summary`
+   - **marts，品質與稽核**：`rejected_transactions`（raw_row_id、invoice_no、stock_code、reason_code、reason_message、source_file、created_at）、`data_quality_flags`、`run_summary_metrics`（由 Pipeline 複製進 `audit.pipeline_run_summary`，見「Run Summary」）
      - `created_at`（Ticket 07，Proposed（待作者確認））：= 原始列載入 raw 的時間（`raw._loaded_at`），不是 dbt 執行的時間。用 `current_timestamp` 的話每次重建都會變，「同一組檔案跑兩次，marts 完全相同」不成立；改用載入時間後重跑不變，檔案修改後重新載入，只有該檔的列會更新。`data_quality_flags.created_at` 相同。若之後需要「規則第一次判定的時間」，再另加欄位
    - **marts，分析**：
      - `mart_kpi_monthly`：Gross、Cancelled、Net Revenue、訂單數、已識別客戶數、AOV、Units Sold、MoM，並標示不完整期間
-     - `mart_customer_rfm`：RFM 分數與分群
-     - `mart_cohort_retention`：cohort_month、months_since_first、customers、retention_rate
+       - 粒度一個月一列，月份取自 dim_date（沒有交易的月份也有一列，金額為 0）；另有 `guest_gross_revenue` 揭露訪客營收，客戶數欄位叫 `identified_customers`，名稱即標示母體
+       - Ticket 10 決定（Proposed，待作者確認）：已識別客戶數 = 當期有銷售明細的客戶（只有取消的客戶不算）；MoM 在本月或上月不完整、或上月 Net 為 0 時為 NULL；AOV 四捨五入到 2 位、MoM 到 4 位
+       - 真實資料：最後一個完整月份 2011-11 的 Net Revenue 1,427,124.54、MoM +34.42%；2011-12（只到 12/9）不計算 MoM
+     - `mart_customer_rfm`：RFM 分數與分群（Ticket 11）。一位已識別客戶一列：customer_key、customer_id、reference_date、last_purchase_date、recency_days、frequency、net_revenue、r_score、f_score、m_score、rfm_cell、segment
+     - `mart_cohort_retention`：cohort_month、months_since_first、customers、retention_rate（Ticket 11）；另有 activity_month、cohort_size、is_complete_month。沒有人回來的月份也有一列（0%）
+     - `mart_repeat_purchase`：各首購月份的 new_customers、repeat_customers、repeat_purchase_rate（Ticket 11）。全體回購率 = SUM(repeat_customers) ÷ SUM(new_customers)
      - `mart_product_abc`：商品累積占比與 ABC 等級
+       - 粒度（Ticket 12）：一個有銷售的商品一列，含 gross_revenue、units_sold、order_count、revenue_rank、revenue_share、cumulative_revenue_share、abc_class；只出現在取消的商品不列入
+       - 邊界規則（Ticket 12，Proposed（待作者確認））：累積占比「含自己」，門檻「含等號」（≤ 0.80 為 A、≤ 0.95 為 B）；同額依 stock_code 排序。占比不四捨五入，避免顯示 0.8000 卻分到 B。第一名商品若自己就超過 A 門檻會是 B，這是依累積占比切線的必然結果
+       - 真實資料：4,725 個商品；A 1,029 個（21.8%）貢獻 79.99%，B 1,262 個（26.7%）15.01%，C 2,434 個（51.5%）5.01%
      - `mart_cancellation_analysis`：依原訂單日期重述，只用於分析
+       - 粒度（Ticket 12）：一筆取消明細一列（與 fact_cancellations 一對一），含取消日、原訂單（original_invoice_no、original_order_date）、days_to_cancel、天數分組、商品、國家、金額、is_in_warmup_period
+       - original_*、days_to_cancel 只有 MATCHED 有值（singular test 把關）；UNMATCHED 在天數分組中自成一組，任何分布圖都看得到它的占比
+       - Proposed（待作者確認）：天數分組為 0（同日）、1、2–7、8–30、31–90、91 天以上（與 ADR 0004 的分布表一致）；國家取自取消明細本身而非 dim_customer（訪客取消也有國家）；資料前 3 個月（dbt 變數）的取消標為 warmup
+       - 營運 KPI 一律用 fact_cancellations（依取消發生日），不用這張表
      - `mart_time_patterns`：月、週、星期、時段
+       - Ticket 10 決定（Proposed，待作者確認）：一張長表，`pattern_type` 為 MONTH_OF_YEAR、ISO_WEEK、DAY_OF_WEEK、HOUR，跨年合併看季節性（逐月趨勢看 mart_kpi_monthly）；只算 Gross Revenue（問的是「客人什麼時候買」）
+       - 每個值都有一列，附 `calendar_days`、`trading_days`、`avg_gross_revenue_per_trading_day`：真實資料的星期六有 105 個日曆日、只有 1 個營業日，看得出是「不營業」而不是「業績差」
      - `mart_country`：國家別營收、客戶數、AOV
+       - Ticket 10 決定（Proposed，待作者確認）：國家取交易明細上的國家（以 raw_row_id 回 intermediate 查），不用 dim_customer 的最新國家，因為訪客交易沒有客戶國家；各國營收加總 = Gross Revenue
    - **incremental 策略**：`fact_sales` 與 `fact_cancellations` 為 incremental model，unique key 為來源列的 `_raw_row_id`（重複列以第一次出現者為準）。每次執行處理「上次處理後新載入的原始列」；dbt 搭配 full-refresh 參數時從 raw 完整重建。
      - 實作（Ticket 07）：strategy 為 `delete+insert`，raw_row_id 有 unique index；fact 多一欄 `loaded_at`（= `raw._loaded_at`），水位線取 fact 自己的 `max(loaded_at)`，dbt build 中途失敗時下次會自動補處理。
      - 每次寫入：(1) `loaded_at` 超過水位線的列（新檔與被修改後重新載入的檔）；(2) fact 裡還沒有的列；(3) 只有 fact_cancellations：取消對應結果（`matched_sales_key`、`days_to_cancel`）與 fact 不同的列。每次刪除：intermediate 已不再歸入該 fact 的列（pre_hook，`macros/delete_fact_rows_without_source.sql`）。
@@ -194,6 +208,8 @@
      - 真實資料實測（604 檔，2026-12-09，與其他工作同時執行，數字僅供參考）：首次執行（含 Loader）94 s。dbt build：沒有變動時 incremental 11–12 s、full refresh 15–16 s；修改一個檔案時 incremental 12.6 s、full refresh 14.0 s。fact_sales 本身 1.2–1.5 s 對 5.5–6.4 s，其餘時間主要是每次重建的 intermediate（約 5 s + 2.8 s）。incremental 與 full refresh 的 7 張 marts 內容 md5 完全相同（含修改一個檔案的情境，該檔中被取消對到的銷售列刪除後，取消正確改對到另一筆）。
    - **seeds**：非商品 stock_code 清單、RFM 分數對應分群的規則。
    - **dbt 變數**：ABC 分級門檻（預設 0.80、0.95），RFM 參考日（預設為資料最大日期的隔天）。
+     - Ticket 12 的變數名：`abc_class_a_max_share`（0.80）、`abc_class_b_max_share`（0.95）、`cancellation_warmup_months`（3）
+     - Ticket 11 的變數名：`rfm_reference_date`（預設 null = 資料最後一天的隔天；格式 'YYYY-MM-DD'）
 
 ### KPI 定義
 
@@ -210,8 +226,17 @@
 | Repeat Purchase Rate | 訂單數 ≥ 2 的客戶 ÷ 已識別客戶數 | 僅已識別客戶 |
 
 - RFM：Recency 為參考日減去最後購買日，Frequency 為不同訂單數，Monetary 為客戶的 Net Revenue。三項各以五分位給 1–5 分，再依 seed 規則對應到五個分群。門檻依資料分布決定，不手寫固定數值。
+  - Ticket 11 的實作決定（Proposed，待作者確認）：
+    - 母體：有購買過的已識別客戶。訪客與「只有取消、沒有購買」的客戶不算（後者沒有最後購買日）
+    - 參考日（dbt 變數 `rfm_reference_date`）之後的銷售與取消一律不算：設定較早的日期，等於站在那一天重算 RFM
+    - 五分位用 `percent_rank() × 5` 無條件捨去 + 1（封頂 5），不用 `ntile(5)`：同樣的值一定同分、每次執行結果相同。代價是值大量重複時某些分數可能沒有人
+    - Net Revenue ≤ 0 的客戶 M 一律為 1，且不參與其他客戶的 M 排名
+    - 分群規則（seed `rfm_segment_rules`，符合多條時取 priority 最小者）：R、F、M 都 ≥ 4 → VIP；R ≥ 3 且 F ≥ 3 → Loyal；R ≥ 3、F ≤ 2 → Potential；R ≤ 2、F ≥ 3 → At Risk；R ≤ 2、F ≤ 2 → Lost。主要看 R × F 四象限，M 只用來從常客中挑出 VIP。全部 125 種組合都必須有規則涵蓋（singular test 把關）
 - Cohort：以首購月份分群，計算第 0 至第 N 個月的留存率。
-- ABC：商品依 Gross Revenue 由高到低排序並計算累積占比，再依 dbt 變數的門檻分級。
+  - 首購日取 dim_customer.first_purchase_date；某月只要有下單就算留存（一個月買幾次都算一人、不要求連續）；只算已識別客戶
+- 回購率（Ticket 11）：依首購月份分組，回購客 = 整個資料期間有兩張以上訂單的已識別客戶。越晚首購的 cohort 觀察期越短，回購率天生偏低
+- 真實資料（Ticket 11 實測，參考日 2011-12-10）：RFM 5,852 位客戶，VIP 1,245（21.3%，Net Revenue 占 68.6%）、Loyal 1,331、Potential 931、At Risk 713、Lost 1,632；Net Revenue ≤ 0 的客戶 20 位。完整月份的第 1 個月留存 9.2%–35.0%（35.0% 為資料起始月 2009-12，混有老客）。全體回購率 72.35%（4,234 ÷ 5,852）
+- ABC：商品依 Gross Revenue 由高到低排序並計算累積占比，再依 dbt 變數的門檻分級。累積占比含該商品自己，門檻含等號（剛好 0.80 為 A、剛好 0.95 為 B）。
 
 ### 商業問題（DA 主軸）
 
@@ -230,6 +255,13 @@
   - Input Rows、Accepted Sales Lines、Cancellation Lines、Rejected Rows（含各原因碼的數量）、Duplicate Rows、Missing Customer Rows
   - Cancellation MATCHED 比例、訪客交易營收占比
 - 另提供一個報表指令，把最新的 Run Summary 與 KPI 匯出成 Markdown，供 README 引用。README 不手寫任何資料統計數字。
+- 設計決定（Ticket 08，Proposed（待作者確認））：
+  - **dbt 算、Python 寫**：統計規則寫在 dbt 模型 `marts.run_summary_metrics`（一列，與 marts 同口徑、有 lineage 與 data test）；Pipeline 在 `dbt build` 之後由 `run_summary.record()` 把那一列複製進 `audit.pipeline_run_summary`。不讓 dbt 直接寫 audit 表，因為稽核紀錄必須 append-only（同 Load Log）：dbt 的表每次 build 重建、`--full-refresh` 連 incremental 表也會清空；dbt build 失敗時 dbt 也沒機會寫入。
+  - **失敗也留一列**：dbt build 失敗時寫入 status = FAILED 與 message（錯誤原因），統計欄位為 NULL（marts 可能是上一次的舊資料），然後照常丟出 PipelineError。所以每次 Pipeline Run 恰好一列。
+  - **檔案數是「這一次」，列數是「跑完後的累計」**：files_loaded／files_failed／files_skipped 描述本次 Loader 做了什麼；列數與比例描述本次執行後整個倉儲的狀態（README 引用的是整份資料集的數字），兩次之間的差就是新增的部分。
+  - 欄位：run_id、started_at、finished_at、status、message、files_loaded、files_failed、files_skipped、input_rows、accepted_sales_lines、cancellation_lines、rejected_rows、`rejected_<原因碼>`（7 個 dbt 原因碼各一欄，方便畫趨勢）、missing_customer_rows、cancellation_matched_ratio（列數）、cancellation_matched_amount_ratio（金額）、guest_revenue_share。比例存 0–1 的 numeric（6 位小數），分母為 0 時為 NULL。Duplicate Rows 即 `rejected_duplicate_record`（重複列一律拒絕），不另存一欄。
+  - **Input Rows = 銷售 + 取消 + 拒絕**：input_rows 取 raw 的列數，其他取 marts 的實際列數，所以等式能抓到「列在進 mart 時掉了或重複了」；由 singular test `assert_run_summary_rows_add_up` 把關（失敗 → 該次 Run 記為 FAILED）。
+  - 報表指令：`uv run python -m retail_platform.report [--output docs/run-summary.md]`，匯出最新一筆 SUCCESS 的 Run Summary 與 headline KPI（Gross／Cancelled／Net Revenue、Orders、AOV、Units Sold、Unique Customers、資料期間）。KPI 目前直接查 fact_sales／fact_cancellations；KPI marts（Ticket 10）完成後改讀 mart，算法只留在 dbt。
 
 ### Airflow（ADR 0005）
 

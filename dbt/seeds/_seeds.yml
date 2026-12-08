@@ -21,3 +21,37 @@ seeds:
       - name: category
         data_tests:
           - not_null
+
+  # Ticket 11
+  - name: rfm_segment_rules
+    description: >
+      RFM 分數對應分群的規則（mart_customer_rfm 使用）。每一列是一條規則：R、F、M 各自的分數範圍（含頭尾）。
+      一位客戶符合多條規則時，取 priority 最小的那條，所以「越嚴格的規則放越前面」。
+      設計：主要看 R（最近有沒有來）× F（常不常來）的四個象限，M 只用來從常客中挑出 VIP：
+        R ≥ 3 且 F ≥ 3 → Loyal（其中 R、F、M 都 ≥ 4 → VIP）；R ≥ 3、F ≤ 2 → Potential；
+        R ≤ 2、F ≥ 3 → At Risk；R ≤ 2、F ≤ 2 → Lost。
+      調整規則只改這個 CSV，不改 SQL。全部 125 種分數組合都必須有規則涵蓋
+      （tests/assert_rfm_rules_cover_every_score.sql 把關）。
+    config:
+      column_types:
+        priority: integer
+        segment: text
+        r_min: integer
+        r_max: integer
+        f_min: integer
+        f_max: integer
+        m_min: integer
+        m_max: integer
+        description: text
+    columns:
+      - name: priority
+        data_tests:
+          - unique
+          - not_null
+      - name: segment
+        data_tests:
+          - unique
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["VIP", "Loyal", "Potential", "At Risk", "Lost"]
