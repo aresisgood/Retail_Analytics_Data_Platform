@@ -32,35 +32,42 @@ with matched as (
 
     select * from {{ ref('int_cancellations_matched') }}
 
+),
+
+cancellation_lines as (
+
+    select
+        raw_row_id,
+        invoice_no,
+        {{ customer_key('customer_id') }} as customer_key,
+        {{ product_key('stock_code') }} as product_key,
+        {{ date_key('invoice_date') }} as date_key,
+        -- 來源的取消數量是負數；fact 存正數，加總時不用處處記得加負號
+        -quantity as cancelled_quantity,
+        unit_price,
+        -quantity * unit_price as cancelled_amount,
+        is_missing_customer as is_guest,
+        match_status,
+        -- 原訂單那列銷售明細的 raw_row_id（= fact_sales 的 unique key）；UNMATCHED 為 NULL
+        matched_sales_key,
+        days_to_cancel,
+        -- 原始列載入 raw 的時間：incremental 的水位線
+        loaded_at
+    from matched
+
 )
 
-select
-    raw_row_id,
-    invoice_no,
-    {{ customer_key('customer_id') }} as customer_key,
-    {{ product_key('stock_code') }} as product_key,
-    {{ date_key('invoice_date') }} as date_key,
-    -- 來源的取消數量是負數；fact 存正數，加總時不用處處記得加負號
-    -quantity as cancelled_quantity,
-    unit_price,
-    -quantity * unit_price as cancelled_amount,
-    is_missing_customer as is_guest,
-    match_status,
-    -- 原訂單那列銷售明細的 raw_row_id（= fact_sales 的 unique key）；UNMATCHED 為 NULL
-    matched_sales_key,
-    days_to_cancel,
-    -- 原始列載入 raw 的時間：incremental 的水位線
-    loaded_at
-from matched
+-- 欄位已在 cancellation_lines 列出；incremental 時要 join fact 自己，所以這裡只取它的欄位
+select cancellation_lines.*
+from cancellation_lines
 {% if is_incremental() %}
+-- 用 left join 比對 fact 目前的內容（理由見 fact_sales.sql）。
+-- match_status 由 matched_sales_key 決定，不用另外比；is distinct from 把 NULL 與 NULL 視為相同
+left join {{ this }} as existing
+    on existing.raw_row_id = cancellation_lines.raw_row_id
 where
-    matched.loaded_at > (select max(loaded_at) from {{ this }})
-    -- fact 裡找不到「同一列、同一個對應結果」：新出現的取消，或對應結果變了
-    -- （match_status 由 matched_sales_key 決定，不用另外比；is not distinct from 把 NULL 當成相等）
-    or not exists (
-        select 1 from {{ this }} as existing
-        where existing.raw_row_id = matched.raw_row_id
-            and existing.matched_sales_key is not distinct from matched.matched_sales_key
-            and existing.days_to_cancel is not distinct from matched.days_to_cancel
-    )
+    cancellation_lines.loaded_at > (select max(loaded_at) from {{ this }})
+    or existing.raw_row_id is null
+    or existing.matched_sales_key is distinct from cancellation_lines.matched_sales_key
+    or existing.days_to_cancel is distinct from cancellation_lines.days_to_cancel
 {% endif %}

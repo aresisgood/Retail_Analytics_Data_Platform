@@ -22,6 +22,11 @@ models:
       # table, not view: the routing uses a window function over every raw row,
       # and several marts read it, so compute it once per run
       +materialized: table
+      # Ticket 07: refresh planner statistics right after the rebuild. Without them Postgres
+      # guesses ~1,000 rows instead of 1,000,000 and the incremental facts' join against
+      # their own table falls back to a row-by-row nested loop (2.2 s instead of 0.5 s).
+      # Postgres-only: BigQuery has no ANALYZE, drop this line in phase 2.
+      +post-hook: "analyze {{ this }}"
     marts:
       +schema: marts
       +materialized: table

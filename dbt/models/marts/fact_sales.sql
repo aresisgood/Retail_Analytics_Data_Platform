@@ -46,31 +46,39 @@ with routed as (
 
     select * from {{ ref('int_transactions_routed') }}
 
+),
+
+sales_lines as (
+
+    select
+        raw_row_id,
+        invoice_no,
+        {{ customer_key('customer_id') }} as customer_key,
+        {{ product_key('stock_code') }} as product_key,
+        {{ date_key('invoice_date') }} as date_key,
+        -- 時段分析（mart_time_patterns）用；日期以下的時間不放進 dim_date，否則維度會大 24 倍
+        cast(extract(hour from invoice_date) as integer) as transaction_hour,
+        quantity,
+        unit_price,
+        quantity * unit_price as sales_amount,
+        is_missing_customer as is_guest,
+        -- 原始列載入 raw 的時間：incremental 的水位線
+        loaded_at
+    from routed
+    where line_type = 'SALE'
+
 )
 
-select
-    raw_row_id,
-    invoice_no,
-    {{ customer_key('customer_id') }} as customer_key,
-    {{ product_key('stock_code') }} as product_key,
-    {{ date_key('invoice_date') }} as date_key,
-    -- 時段分析（mart_time_patterns）用；日期以下的時間不放進 dim_date，否則維度會大 24 倍
-    cast(extract(hour from invoice_date) as integer) as transaction_hour,
-    quantity,
-    unit_price,
-    quantity * unit_price as sales_amount,
-    is_missing_customer as is_guest,
-    -- 原始列載入 raw 的時間：incremental 的水位線
-    loaded_at
-from routed
-where line_type = 'SALE'
+-- 欄位已在 sales_lines 列出；incremental 時要 join fact 自己，所以這裡只取 sales_lines 的欄位
+select sales_lines.*
+from sales_lines
 {% if is_incremental() %}
-    and (
-        routed.loaded_at > (select max(loaded_at) from {{ this }})
-        -- fact 是空表時 max 為 NULL，上一行永遠不成立；這一行讓每一列都成立，所以不會漏
-        or not exists (
-            select 1 from {{ this }} as existing
-            where existing.raw_row_id = routed.raw_row_id
-        )
-    )
+-- 用 left join 找「fact 裡還沒有的列」，不用 not exists：not exists 和 or 寫在一起時，
+-- Postgres 只能逐列查索引（真實資料 100 萬次，約 5 秒）；left join 可以整批 hash join（約 0.3 秒）
+left join {{ this }} as existing
+    on existing.raw_row_id = sales_lines.raw_row_id
+where
+    sales_lines.loaded_at > (select max(loaded_at) from {{ this }})
+    -- fact 是空表時 max 為 NULL，上一行永遠不成立；這一行讓每一列都成立，所以不會漏
+    or existing.raw_row_id is null
 {% endif %}

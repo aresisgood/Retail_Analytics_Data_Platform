@@ -18,6 +18,12 @@ UCI Online Retail II 是單一靜態檔案，一次匯入無法展示真實 Pipe
 - Raw Row ID 由「來源檔名＋檔內列序」決定，重跑結果穩定。
 - fact_sales、fact_cancellations 為 dbt incremental model，以穩定的明細鍵為 unique key，重跑不產生重複列。
 
+### 實作補充（Ticket 07）
+
+- 「只處理新載入的原始列」不夠：重複判斷與取消對應都跨檔案，一個檔案修改或補跑，可能改變「沒有重新載入的檔案」的結果。因此 incremental fact 另外寫入「fact 裡還沒有的列」與「取消對應結果改變的列」，並刪除 intermediate 已不再歸入該 fact 的列。細節見 docs/spec.md 的 incremental 策略。
+- 驗收標準是「incremental 的 marts = full refresh 的 marts」，由 tests/test_idempotency.py 逐一情境比對。
+- `rejected_transactions`、`data_quality_flags` 的 created_at 改為原始列的載入時間，重跑不會變（Proposed，待作者確認）。
+
 ## 後果
 
 - Airflow 可用 catchup 逐日重播整段歷史，作為 Demo。
