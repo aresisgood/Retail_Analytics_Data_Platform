@@ -1,0 +1,22 @@
+version: 2
+
+seeds:
+  - name: non_merchandise_stock_codes
+    description: >
+      非商品代碼清單：運費、手動調整、折扣、樣品、手續費、測試品、禮券。
+      intermediate 依此清單把明細拒絕為 NON_MERCHANDISE。調整規則只改這個 CSV，不改 SQL。
+      比對是「完全相同」（區分大小寫），所以 M 與 m 各列一次。
+      禮券不算商品營收，理由見 docs/adr/0007-gift-vouchers-not-revenue.md。
+    config:
+      column_types:
+        stock_code: text
+        category: text
+        description: text
+    columns:
+      - name: stock_code
+        data_tests:
+          - unique
+          - not_null
+      - name: category
+        data_tests:
+          - not_null

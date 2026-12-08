@@ -150,12 +150,12 @@
    - **staging**：一對一對應 raw 資料表。負責重新命名為 snake_case、去除空白、型別轉換（無法轉換時給 NULL 並保留原值），並把 Customer ID 由浮點字串正規化為整數字串。
    - **intermediate**：判斷每一列的去向，結果只有四種：sales line、cancellation line、rejected、或保留但加上標記。判斷順序依序為：
      1. `MISSING_INVOICE`、`MISSING_STOCK_CODE`、`INVALID_DATE`：缺少發票、缺少商品代碼、或日期無法解析
-     2. `DUPLICATE_RECORD`：所有來源欄位完全相同時，保留第一次出現的那列，其餘拒絕
-     3. `NON_MERCHANDISE`：stock_code 在非商品 seed 清單中
-     4. 取消判斷：Invoice 以 C 開頭時，數量為負就是取消明細；數量非負則拒絕為 `INVALID_QUANTITY`
-     5. 非取消的明細中，數量 ≤ 0 拒絕為 `INVALID_QUANTITY`
-     6. 非取消的明細中，單價 ≤ 0 拒絕為 `INVALID_PRICE`
-     7. 前面都通過、但缺少 Customer ID 的明細照常保留，另外標記 `MISSING_CUSTOMER`（ADR 0006）
+     2. `DUPLICATE_RECORD`：所有來源欄位完全相同時，保留第一次出現的那列（依檔名、列序），其餘拒絕。比對時忽略前後空白；數字與日期比對原始文字，避免兩個不同的無法解析值都變成 NULL 而被誤判為重複
+     3. `NON_MERCHANDISE`：stock_code 在非商品 seed 清單中（完全相同才算，區分大小寫）
+     4. 取消判斷：Invoice 以 C 開頭時，數量為負就是取消明細；數量非負或無法解析則拒絕為 `INVALID_QUANTITY`
+     5. 非取消的明細中，數量 ≤ 0 或無法解析，拒絕為 `INVALID_QUANTITY`
+     6. 單價 ≤ 0 或無法解析，拒絕為 `INVALID_PRICE`。取消明細也適用（Ticket 04 新增，待作者確認），因為沒有合法單價就算不出取消金額；真實資料中沒有這種取消明細
+     7. 前面都通過、但缺少 Customer ID 的明細（銷售與取消皆是）照常保留，另外標記 `MISSING_CUSTOMER`（ADR 0006）
    - **marts，核心模型**：
      - `dim_date`：以 date spine 產生，含 year、quarter、month、month_name、iso_week、day、day_of_week、is_weekend，並標示 `is_complete_month`
      - `dim_customer`：Type 1，含 customer_id、country（取最新）、first_purchase_date、last_purchase_date，另有一筆 Unknown 成員
@@ -300,7 +300,7 @@
   - W3：完成 Airflow 官方 tutorial，或 Astronomer Academy 的免費入門課
   - W4：不安排新的學習，專心完成交付物
 - **合作方式**：
-  - 核心邏輯由作者自己撰寫，Claude 負責出題、解釋與 review。核心邏輯包括 Loader 的 Idempotent 規則、dbt 的拒絕判斷順序、incremental 設定、取消對應、RFM、ABC 與 Cohort。
+  - Ticket 01–02 的核心邏輯由作者自己撰寫；自 Ticket 03 起改為 Claude 先完成實作，再逐步說明每一步的重點，作者負責理解、提問與通過面試自我檢核。核心邏輯包括 Loader 的 Idempotent 規則、dbt 的拒絕判斷順序、incremental 設定、取消對應、RFM、ABC 與 Cohort。
   - 樣板類工作可由 Claude 產生，例如 docker-compose、CI 設定、專案骨架，但作者必須能逐段說明其用途。
 - **每週面試自我檢核**：每週結束時，Claude 依當週實作內容出 5–8 題面試題，作者不看筆記能回答，該週才算完成。
   - 履歷上只列出作者已能回答相關追問的技術。
@@ -314,5 +314,5 @@
   - ADR 0004 已依實際資料改為 Accepted 或完成修正
   - 每週的面試自我檢核都已通過
 - **資料授權**：UCI Online Retail II 採用 CC BY 4.0，README 必須註明出處。原始資料與每日批次檔不進 git。
-- **已驗證（2026-11-04）**：來源欄位名稱、資料筆數、日期範圍、非商品代碼候選，見 [source-profile.md](source-profile.md)。來源 schema 與預期一致。待作者決定：工作表重疊的處理規則、StockCode 是否轉大寫、非商品 seed 的最終清單（包括禮券）。
+- **已驗證（2026-11-04）**：來源欄位名稱、資料筆數、日期範圍、非商品代碼候選，見 [source-profile.md](source-profile.md)。來源 schema 與預期一致。待作者決定：StockCode 是否轉大寫（Ticket 05）。已決定：工作表重疊一律取 `Year 2010-2011`（source-profile）；非商品 seed 收錄 source-profile 所列全部候選代碼，禮券也算非商品（ADR 0007，待作者確認）。
 - **相關整理**：MOI Area Insight Pipeline 專案暫停並設為 private，其品質閘門與 ADR 的做法已沿用到本專案。

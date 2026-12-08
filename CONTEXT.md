@@ -25,7 +25,7 @@
 | 取消明細 | Cancellation Line | Invoice 以 C 開頭、數量為負的明細。不是錯誤資料，進 fact_cancellations。 |
 | 取消對應 | Cancellation Match | 把取消明細對應回最可能的原始交易明細的結果；可能為 MATCHED 或 UNMATCHED。 |
 | 晚到取消 | Late-arriving Cancellation | 取消明細出現在原訂單之後的其他日期批次中。 |
-| 非商品明細 | Non-merchandise Line | 運費、手續費、折扣、壞帳調整等不是商品銷售的明細（如 POST、M、D、BANK CHARGES）。以 seed 清單定義。 |
+| 非商品明細 | Non-merchandise Line | 運費、手續費、折扣、壞帳調整、禮券等不是商品銷售的明細（如 POST、M、D、BANK CHARGES、gift_0001_10）。以 seed 清單定義；禮券的理由見 ADR 0007。 |
 | 訪客交易 | Guest Transaction | 沒有 Customer ID 的交易明細。計入營收，但不納入任何客戶層級分析。 |
 | 已識別客戶 | Identified Customer | 有 Customer ID 的客戶。RFM、Cohort、回購分析只看已識別客戶。 |
 

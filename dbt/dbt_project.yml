@@ -17,6 +17,16 @@ models:
     staging:
       +schema: staging
       +materialized: view
+    intermediate:
+      +schema: intermediate
+      # table, not view: the routing uses a window function over every raw row,
+      # and several marts read it, so compute it once per run
+      +materialized: table
     marts:
       +schema: marts
       +materialized: table
+
+# Seeds are rule tables (reference input), so they live next to staging
+seeds:
+  retail_platform:
+    +schema: staging

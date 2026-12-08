@@ -1,0 +1,115 @@
+version: 2
+
+models:
+  - name: int_transactions_routed
+    description: >
+      每一列原始列的去向：SALE、CANCELLATION 或 REJECTED（附原因碼與說明），
+      以及 MISSING_CUSTOMER 標記。一列 staging 一列結果，判斷順序見 SQL 開頭註解。
+    columns:
+      - name: raw_row_id
+        data_tests:
+          - unique
+          - not_null
+      - name: line_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["SALE", "CANCELLATION", "REJECTED"]
+      - name: reason_code
+        description: 只有 REJECTED 才有原因碼
+        data_tests:
+          - accepted_values:
+              arguments:
+                values:
+                  - MISSING_INVOICE
+                  - MISSING_STOCK_CODE
+                  - INVALID_DATE
+                  - DUPLICATE_RECORD
+                  - NON_MERCHANDISE
+                  - INVALID_QUANTITY
+                  - INVALID_PRICE
+
+unit_tests:
+  # 名稱會成為暫存表名，Postgres 限制 63 個字元以內
+  - name: routing_takes_first_matching_reason_code
+    description: >
+      同一列同時符合多個條件時，取判斷順序中最先的原因碼。
+      重複列保留「列序最小」的那列（數字排序：9 在 10 之前）。
+    model: int_transactions_routed
+    given:
+      - input: ref('non_merchandise_stock_codes')
+        rows:
+          - {stock_code: "POST", category: "postage"}
+          - {stock_code: "M", category: "manual_adjustment"}
+      - input: ref('stg_retail_transactions')
+        rows:
+          # 缺發票 + 缺商品代碼 + 日期無法解析 → 第一個條件勝出
+          - {raw_row_id: "f.csv:1", source_file: "f.csv", row_number: 1, invoice_no: null, stock_code: null, invoice_date: null, quantity: 6, unit_price: 2.55, customer_id: "17850"}
+          # 缺商品代碼 + 日期無法解析
+          - {raw_row_id: "f.csv:2", source_file: "f.csv", row_number: 2, invoice_no: "536365", stock_code: null, invoice_date: null, quantity: 6, unit_price: 2.55, customer_id: "17850"}
+          # 日期無法解析 + 數量為負
+          - {raw_row_id: "f.csv:3", source_file: "f.csv", row_number: 3, invoice_no: "536366", stock_code: "22423", invoice_date: null, quantity: -1, unit_price: 2.55, customer_id: "17850"}
+          # 兩列 POST 完全相同：先出現的（列序 9）是 NON_MERCHANDISE，後出現的（列序 10）是 DUPLICATE_RECORD
+          - {raw_row_id: "f.csv:10", source_file: "f.csv", row_number: 10, invoice_no: "536367", stock_code: "POST", invoice_date: "2010-12-01 09:00:00", quantity: 1, unit_price: 18.00, customer_id: "12583"}
+          - {raw_row_id: "f.csv:9", source_file: "f.csv", row_number: 9, invoice_no: "536367", stock_code: "POST", invoice_date: "2010-12-01 09:00:00", quantity: 1, unit_price: 18.00, customer_id: "12583"}
+          # C 發票 + 非商品 + 數量為正 → NON_MERCHANDISE 先攔（真實資料的 C496350 就是這樣）
+          - {raw_row_id: "f.csv:11", source_file: "f.csv", row_number: 11, invoice_no: "C496350", stock_code: "M", invoice_date: "2010-12-01 09:00:00", quantity: 1, unit_price: 373.57, customer_id: "17850"}
+          # C 發票 + 數量為負 → 取消明細
+          - {raw_row_id: "f.csv:12", source_file: "f.csv", row_number: 12, invoice_no: "C536379", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: -2, unit_price: 12.75, customer_id: "17850"}
+          # C 發票 + 數量為正 → INVALID_QUANTITY
+          - {raw_row_id: "f.csv:13", source_file: "f.csv", row_number: 13, invoice_no: "C536380", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: 3, unit_price: 12.75, customer_id: "17850"}
+          # 數量為 0 且單價為 0 → 數量先判斷
+          - {raw_row_id: "f.csv:14", source_file: "f.csv", row_number: 14, invoice_no: "536381", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: 0, unit_price: 0, customer_id: "17850"}
+          # 單價為負 → INVALID_PRICE
+          - {raw_row_id: "f.csv:15", source_file: "f.csv", row_number: 15, invoice_no: "536382", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: 1, unit_price: -11.06, customer_id: "17850"}
+          # 全部通過 → 銷售
+          - {raw_row_id: "f.csv:16", source_file: "f.csv", row_number: 16, invoice_no: "536383", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: 2, unit_price: 12.75, customer_id: "17850"}
+          # 與第 1 列完全相同，但缺發票號 → 第 1 組條件排在重複之前，仍是 MISSING_INVOICE
+          - {raw_row_id: "f.csv:17", source_file: "f.csv", row_number: 17, invoice_no: null, stock_code: null, invoice_date: null, quantity: 6, unit_price: 2.55, customer_id: "17850"}
+    expect:
+      rows:
+        - {raw_row_id: "f.csv:1", line_type: "REJECTED", reason_code: "MISSING_INVOICE"}
+        - {raw_row_id: "f.csv:2", line_type: "REJECTED", reason_code: "MISSING_STOCK_CODE"}
+        - {raw_row_id: "f.csv:3", line_type: "REJECTED", reason_code: "INVALID_DATE"}
+        - {raw_row_id: "f.csv:9", line_type: "REJECTED", reason_code: "NON_MERCHANDISE"}
+        - {raw_row_id: "f.csv:10", line_type: "REJECTED", reason_code: "DUPLICATE_RECORD"}
+        - {raw_row_id: "f.csv:11", line_type: "REJECTED", reason_code: "NON_MERCHANDISE"}
+        - {raw_row_id: "f.csv:12", line_type: "CANCELLATION", reason_code: null}
+        - {raw_row_id: "f.csv:13", line_type: "REJECTED", reason_code: "INVALID_QUANTITY"}
+        - {raw_row_id: "f.csv:14", line_type: "REJECTED", reason_code: "INVALID_QUANTITY"}
+        - {raw_row_id: "f.csv:15", line_type: "REJECTED", reason_code: "INVALID_PRICE"}
+        - {raw_row_id: "f.csv:16", line_type: "SALE", reason_code: null}
+        - {raw_row_id: "f.csv:17", line_type: "REJECTED", reason_code: "MISSING_INVOICE"}
+
+  - name: routing_rejects_unparseable_values_and_flags_guests
+    description: >
+      數量或單價無法轉型（staging 給 NULL）時一定要拒絕，不能因為 NULL 比較是「不知道」就溜過。
+      通過所有規則但缺少 Customer ID 的銷售與取消明細照常保留，只加標記（ADR 0006）；被拒絕的列不加標記。
+    model: int_transactions_routed
+    given:
+      - input: ref('non_merchandise_stock_codes')
+        rows:
+          - {stock_code: "POST", category: "postage"}
+      - input: ref('stg_retail_transactions')
+        rows:
+          - {raw_row_id: "f.csv:1", source_file: "f.csv", row_number: 1, invoice_no: "536365", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: null, quantity_raw: "abc", unit_price: 2.55, customer_id: "17850"}
+          - {raw_row_id: "f.csv:2", source_file: "f.csv", row_number: 2, invoice_no: "C536366", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: null, quantity_raw: "abc", unit_price: 2.55, customer_id: "17850"}
+          - {raw_row_id: "f.csv:3", source_file: "f.csv", row_number: 3, invoice_no: "536367", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: 2, unit_price: null, unit_price_raw: "2,55", customer_id: "17850"}
+          - {raw_row_id: "f.csv:4", source_file: "f.csv", row_number: 4, invoice_no: "536368", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: 2, unit_price: 2.55, customer_id: null}
+          - {raw_row_id: "f.csv:5", source_file: "f.csv", row_number: 5, invoice_no: "C536369", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: -2, unit_price: 2.55, customer_id: null}
+          - {raw_row_id: "f.csv:6", source_file: "f.csv", row_number: 6, invoice_no: "536370", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: 0, unit_price: 2.55, customer_id: null}
+          # 取消明細的單價無法轉型 → 算不出取消金額，拒絕為 INVALID_PRICE
+          - {raw_row_id: "f.csv:7", source_file: "f.csv", row_number: 7, invoice_no: "C536371", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: -2, unit_price: null, unit_price_raw: "2,55", customer_id: "17850"}
+          # 與第 1 列只差在無法轉型的數量（abc vs xyz）：原始文字不同，不是重複
+          - {raw_row_id: "f.csv:8", source_file: "f.csv", row_number: 8, invoice_no: "536365", stock_code: "22423", invoice_date: "2010-12-01 09:00:00", quantity: null, quantity_raw: "xyz", unit_price: 2.55, customer_id: "17850"}
+    expect:
+      rows:
+        - {raw_row_id: "f.csv:1", line_type: "REJECTED", reason_code: "INVALID_QUANTITY", is_missing_customer: false}
+        - {raw_row_id: "f.csv:2", line_type: "REJECTED", reason_code: "INVALID_QUANTITY", is_missing_customer: false}
+        - {raw_row_id: "f.csv:3", line_type: "REJECTED", reason_code: "INVALID_PRICE", is_missing_customer: false}
+        - {raw_row_id: "f.csv:4", line_type: "SALE", reason_code: null, is_missing_customer: true}
+        - {raw_row_id: "f.csv:5", line_type: "CANCELLATION", reason_code: null, is_missing_customer: true}
+        - {raw_row_id: "f.csv:6", line_type: "REJECTED", reason_code: "INVALID_QUANTITY", is_missing_customer: false}
+        - {raw_row_id: "f.csv:7", line_type: "REJECTED", reason_code: "INVALID_PRICE", is_missing_customer: false}
+        - {raw_row_id: "f.csv:8", line_type: "REJECTED", reason_code: "INVALID_QUANTITY", is_missing_customer: false}

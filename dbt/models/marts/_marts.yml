@@ -2,7 +2,9 @@ version: 2
 
 models:
   - name: fact_sales
-    description: 交易明細（Sales Line）。Ticket 03 最簡版：尚未做拒絕分流、維度與 incremental。
+    description: >
+      交易明細（Sales Line），只收 intermediate 判定為 SALE 的列。
+      訪客交易照常收進來（ADR 0006）。維度 key 與 incremental 在之後的 ticket 加上。
     columns:
       - name: raw_row_id
         data_tests:
@@ -13,23 +15,48 @@ models:
         data_tests:
           - not_null
 
+  - name: rejected_transactions
+    description: 不進入 fact 的原始列，附原因碼與說明。用 raw_row_id 可以追回原始列。
+    columns:
+      - name: raw_row_id
+        data_tests:
+          - unique
+          - not_null
+      - name: reason_code
+        data_tests:
+          - not_null
+      - name: reason_message
+        data_tests:
+          - not_null
+      - name: source_file
+        data_tests:
+          - not_null
+
+  - name: data_quality_flags
+    description: 被保留但有疑慮的列。目前只有 MISSING_CUSTOMER（ADR 0006）。
+    columns:
+      - name: raw_row_id
+        data_tests:
+          - not_null
+      - name: reason_code
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: ["MISSING_CUSTOMER"]
+
 unit_tests:
   # 名稱會成為暫存表名，Postgres 限制 63 個字元以內
-  - name: fact_sales_filters_lines_and_computes_amount
+  - name: fact_sales_keeps_sale_lines_and_computes_amount
     description: >
-      只收不以 C 開頭、數量與單價都為正的明細；sales_amount = quantity × unit_price。
-      數量或單價為 NULL（staging 轉型失敗）的列不收。
+      只收 line_type = SALE 的列（含訪客交易）；sales_amount = quantity × unit_price。
     model: fact_sales
     given:
-      - input: ref('stg_retail_transactions')
+      - input: ref('int_transactions_routed')
         rows:
-          - {raw_row_id: "f.csv:1", invoice_no: "536365", quantity: 6, unit_price: 2.55}
-          - {raw_row_id: "f.csv:2", invoice_no: "536366", quantity: 3, unit_price: 0.85}
-          - {raw_row_id: "f.csv:3", invoice_no: "C536379", quantity: 2, unit_price: 8.50}
-          - {raw_row_id: "f.csv:4", invoice_no: "536380", quantity: 0, unit_price: 12.75}
-          - {raw_row_id: "f.csv:5", invoice_no: "536381", quantity: 3, unit_price: -11.06}
-          - {raw_row_id: "f.csv:6", invoice_no: "536382", quantity: null, unit_price: 2.55}
-          - {raw_row_id: "f.csv:7", invoice_no: "536383", quantity: 2, unit_price: null}
+          - {raw_row_id: "f.csv:1", line_type: "SALE", quantity: 6, unit_price: 2.55, customer_id: "17850"}
+          - {raw_row_id: "f.csv:2", line_type: "SALE", quantity: 3, unit_price: 0.85, customer_id: null}
+          - {raw_row_id: "f.csv:3", line_type: "CANCELLATION", quantity: -2, unit_price: 8.50}
+          - {raw_row_id: "f.csv:4", line_type: "REJECTED", quantity: 0, unit_price: 12.75}
     expect:
       rows:
         # 金額寫成字串：YAML 會把 15.30 讀成浮點數 15.3，與 numeric 的 15.30 比對不相等

@@ -28,6 +28,10 @@ def gross_revenue(conn) -> Decimal:
     return total
 
 
+def reason_counts(conn, table: str) -> dict[str, int]:
+    return dict(conn.execute(f"SELECT reason_code, count(*) FROM {table} GROUP BY 1").fetchall())
+
+
 def test_valid_sales_lines_reach_fact_sales(warehouse, write_batch, landing):
     write_batch(
         DEC_01,
@@ -51,28 +55,83 @@ def test_valid_sales_lines_reach_fact_sales(warehouse, write_batch, landing):
     assert gross_revenue(warehouse) == Decimal("61.14")
 
 
-def test_only_non_cancelled_lines_with_positive_quantity_and_price_are_sales(
-    warehouse, write_batch, landing
-):
+def test_every_raw_row_gets_exactly_one_destination(warehouse, write_batch, landing):
     write_batch(
         DEC_01,
         [
-            sales_row(invoice="536365", stock_code="85123A", quantity="6", price="2.55"),  # 收
-            sales_row(invoice="C536379", stock_code="D", quantity="-1", price="27.50"),  # 取消
-            sales_row(invoice="C536390", stock_code="22941", quantity="2", price="8.50"),  # C 開頭
-            sales_row(invoice="536380", stock_code="22423", quantity="-5", price="12.75"),  # 負數量
-            sales_row(invoice="536381", stock_code="22424", quantity="0", price="12.75"),  # 零數量
-            sales_row(invoice="536382", stock_code="22425", quantity="3", price="0"),  # 零單價
-            sales_row(invoice="536383", stock_code="22426", quantity="1", price="-11.06"),  # 負單價
+            # 1 銷售／2 訪客銷售／3 與第 1 列完全相同／4 運費／5 取消
+            sales_row(invoice="536365", stock_code="85123A", quantity="6", price="2.55"),
+            sales_row(invoice="536366", quantity="3", price="0.85", customer_id=""),
+            sales_row(invoice="536365", stock_code="85123A", quantity="6", price="2.55"),
+            sales_row(invoice="536367", stock_code="POST", quantity="1", price="18.00"),
+            sales_row(invoice="C536379", stock_code="22423", quantity="-2", price="12.75"),
+            # 6 C 發票數量為正／7 數量為 0／8 單價為負
+            sales_row(invoice="C536380", stock_code="22423", quantity="3", price="12.75"),
+            sales_row(invoice="536381", stock_code="22424", quantity="0", price="0"),
+            sales_row(invoice="536382", stock_code="22425", quantity="1", price="-11.06"),
+            # 9 缺發票號／10 缺商品代碼／11 日期無法解析（真實資料都沒有，只能靠 fixture）
+            sales_row(invoice=""),
+            sales_row(invoice="536383", stock_code=""),
+            sales_row(invoice="536384", invoice_date="2010-13-45 08:26:00"),
+        ],
+    )
+    write_batch(
+        DEC_02, [sales_row(invoice="536600", stock_code="22423", quantity="2", price="12.75")]
+    )
+
+    run(landing)
+
+    assert reason_counts(warehouse, "marts.rejected_transactions") == {
+        "DUPLICATE_RECORD": 1,
+        "INVALID_DATE": 1,
+        "INVALID_PRICE": 1,
+        "INVALID_QUANTITY": 2,  # C 發票數量為正、一般發票數量為 0
+        "MISSING_INVOICE": 1,
+        "MISSING_STOCK_CODE": 1,
+        "NON_MERCHANDISE": 1,
+    }
+    # 12 列 = 3 銷售 + 8 拒絕 + 1 取消（取消明細的 mart 在 Ticket 06）。
+    # 「每列剛好一個去向」由 dbt 的 singular test 把關，失敗時 run() 會丟 PipelineError
+    assert len(fact_sales(warehouse)) == 3
+    # 訪客交易照常算營收，只加標記（ADR 0006）
+    assert reason_counts(warehouse, "marts.data_quality_flags") == {"MISSING_CUSTOMER": 1}
+    # 手算：6 × 2.55 + 3 × 0.85 + 2 × 12.75 = 15.30 + 2.55 + 25.50
+    assert gross_revenue(warehouse) == Decimal("43.35")
+
+
+def test_rejected_rows_can_be_traced_back_to_the_raw_row(warehouse, write_batch, landing):
+    write_batch(
+        DEC_01,
+        [
+            sales_row(invoice="536365", stock_code="85123A"),
+            sales_row(invoice="536366", quantity="abc"),
+            sales_row(invoice="536365", stock_code="85123A"),
         ],
     )
 
     run(landing)
 
-    assert [(invoice, stock) for invoice, stock, *_ in fact_sales(warehouse)] == [
-        ("536365", "85123A")
+    assert warehouse.execute(
+        "SELECT raw_row_id, invoice_no, stock_code, reason_code, reason_message, source_file"
+        " FROM marts.rejected_transactions ORDER BY raw_row_id"
+    ).fetchall() == [
+        (
+            "retail_2010-12-01.csv:2",
+            "536366",
+            "85123A",
+            "INVALID_QUANTITY",
+            "數量必須為正數：abc",
+            "retail_2010-12-01.csv",
+        ),
+        (
+            "retail_2010-12-01.csv:3",
+            "536365",
+            "85123A",
+            "DUPLICATE_RECORD",
+            "所有來源欄位與 retail_2010-12-01.csv:1 完全相同",
+            "retail_2010-12-01.csv",
+        ),
     ]
-    assert gross_revenue(warehouse) == Decimal("15.30")
 
 
 def test_unparseable_values_do_not_stop_the_pipeline(warehouse, write_batch, landing):

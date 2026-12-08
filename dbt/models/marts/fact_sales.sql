@@ -1,13 +1,13 @@
--- fact_sales（Ticket 03 最簡版）：粒度為交易明細（Sales Line）。
+-- fact_sales：粒度為交易明細（Sales Line）。
 --
--- 只收：invoice_no 不以 C 開頭、quantity > 0、unit_price > 0。
--- quantity 或 unit_price 為 NULL（無法轉型）的列，比較結果是「不知道」，where 不會收。
+-- 哪些列算銷售由 intermediate 決定（line_type = 'SALE'），這裡不再重複判斷規則，
+-- 規則只寫在一個地方。缺少 Customer ID 的訪客交易照常收進來（ADR 0006）。
 --
--- 之後的 ticket 會加寬：拒絕分流（04）、維度 key（05）、incremental（07）。
+-- 之後的 ticket 會加寬：維度 key（05）、incremental（07）。
 
-with staged as (
+with routed as (
 
-    select * from {{ ref('stg_retail_transactions') }}
+    select * from {{ ref('int_transactions_routed') }}
 
 )
 
@@ -19,8 +19,5 @@ select
     quantity,
     unit_price,
     quantity * unit_price as sales_amount
-from staged
-where
-    invoice_no not like 'C%'
-    and quantity > 0
-    and unit_price > 0
+from routed
+where line_type = 'SALE'
