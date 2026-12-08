@@ -1,0 +1,134 @@
+# CI：每次 push 與 PR 都在 GitHub 提供的乾淨 Linux 機器上，從零重建環境並依序執行
+#   lint → pytest → 用合成 fixture 批次檔跑一次完整 Pipeline Run（Loader + dbt build）
+# 任何一步失敗（指令結束碼不是 0），後面的步驟就不跑，整個 CI 顯示紅燈。
+#
+# 永遠不使用真實資料集：data/ 在 .gitignore 裡，CI 的 checkout 根本拿不到那 604 個檔案；
+# 第三步明確指定 tests/fixtures/ci_landing，而不是預設的 data/landing。
+#
+# 版本固定（可重現）：
+# - 第三方 action 用 commit SHA 固定，而不是 @v7 這種會移動的 tag。tag 可以被改指到別的
+#   commit，SHA 不行；後面的註解寫出對應的版本號，方便人看。
+# - uv 版本固定，Python 套件一律依照 uv.lock 安裝（--locked）。
+name: CI
+
+on:
+  push:
+  pull_request:
+
+# 最小權限：CI 只需要讀取程式碼，不需要寫入 repo
+permissions:
+  contents: read
+
+# 同一個分支連續 push 時，取消還在跑的舊 CI，只看最新一次的結果
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # ── 第一關：lint ──────────────────────────────────────────────────────────
+  # 不需要資料庫，所以獨立成一個 job：格式或 import 寫錯時幾十秒就失敗，
+  # 不必等 Postgres 啟動。
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      # 把這次 push／PR 的程式碼下載到 CI 機器上。
+      # persist-credentials: false：之後的步驟不需要 git 權限，就不要把 token 留在機器上
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      # 安裝 uv（與本機相同版本）。enable-cache 會把下載過的套件存起來，下次 CI 比較快；
+      # 快取的 key 由 uv.lock 決定，lockfile 一改就重新下載，不會用到過期的套件
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.5"
+          enable-cache: true
+
+      # 依 uv.lock 建立虛擬環境。--locked：如果 pyproject.toml 改了但 uv.lock 沒更新，
+      # 直接失敗，而不是在 CI 上偷偷解析出一組和本機不同的版本
+      - name: 安裝依賴（依 uv.lock）
+        run: uv sync --locked
+
+      - name: Lint（ruff check）
+        run: uv run ruff check .
+
+      - name: 格式檢查（ruff format --check）
+        run: uv run ruff format --check .
+
+  # ── 第二、三關：pytest 與 dbt build ──────────────────────────────────────
+  test:
+    # lint 通過才跑；lint 失敗時這個 job 直接略過
+    needs: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+
+    # Service container：GitHub 在這個 job 開始前，先在同一台機器上啟動一個 Postgres 容器，
+    # job 結束後整個丟掉。
+    #
+    # 和本機 docker-compose（docker-compose.yml 的 warehouse）的差別：
+    # - 誰啟動：本機是我們自己下 `docker compose up`；CI 是 GitHub 依這段設定自動啟動與清除。
+    # - 壽命：本機容器一直開著，資料存在 volume（warehouse_data）裡，重開機還在；
+    #   service container 只活在這一個 job 裡、沒有 volume，每次 CI 都是全新的空資料庫。
+    # - 用途：本機的 retail_dw 放開發資料，測試要另開 retail_test 才不會互相干擾；
+    #   CI 的資料庫本來就用完即丟，只裝 fixture 資料。
+    # - 設定寫法：compose 用 healthcheck 區塊；這裡用 docker run 的 --health-* 參數。
+    #   GitHub 會等健康檢查通過才開始跑 steps，等同本機的 `docker compose up --wait`。
+    # 相同的地方：同一個映像（postgres:16）、同一組帳密、同樣把容器的 5432 對應到主機的 5433，
+    # 所以程式碼與測試完全不用為 CI 改任何設定。
+    services:
+      warehouse:
+        image: postgres:16
+        env:
+          POSTGRES_USER: retail
+          POSTGRES_PASSWORD: retail
+          POSTGRES_DB: retail_ci
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U retail -d retail_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+
+    # 連線設定（與 .env.example 同名）。steps 直接跑在 CI 機器上，不在容器裡，
+    # 所以用 localhost:5433 連到上面對應出來的 port。
+    # POSTGRES_DB 是 tests/conftest.py 的「管理用資料庫」：從這裡建立／刪除測試資料庫 retail_test。
+    env:
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: "5433"
+      POSTGRES_USER: retail
+      POSTGRES_PASSWORD: retail
+      POSTGRES_DB: retail_ci
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.12.5"
+          enable-cache: true
+
+      - name: 安裝依賴（依 uv.lock）
+        run: uv sync --locked
+
+      # 全部 pytest：Loader seam 與端到端 Pipeline seam 都連到上面的 Postgres。
+      # 每個端到端測試自己用 fixture 批次檔跑 Pipeline Run（含 dbt build）。
+      - name: pytest
+        run: uv run pytest
+
+      # 用 Reviewer／Operator 實際會下的同一個指令，對 tests/fixtures/ci_landing 的合成批次檔
+      # 跑一次完整 Pipeline Run：Loader 載入 → dbt build（seeds、models、data tests、unit tests）。
+      # 和 pytest 不同的地方：這裡跑在另一個資料庫（retail_ci），從命令列進入點執行，
+      # dbt 的完整輸出直接出現在 CI log，哪個模型或 test 失敗一眼就看得到。
+      # dbt build 失敗時 pipeline 會丟出 PipelineError，Python 以非 0 結束碼離開 → CI 紅燈。
+      - name: dbt build（合成 fixture 批次檔）
+        env:
+          PGHOST: localhost
+          PGPORT: "5433"
+          PGUSER: retail
+          PGPASSWORD: retail
+          PGDATABASE: retail_ci
+        run: uv run python -m retail_platform.pipeline --landing tests/fixtures/ci_landing
