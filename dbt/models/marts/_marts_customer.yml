@@ -65,6 +65,7 @@ models:
       沒有人回來的月份也有一列（0%）。只算已識別客戶（ADR 0006）。
       第 0 個月一定是 100%，且每個 cohort 每個月只有一列（tests/assert_cohort_retention_is_well_formed.sql 把關）。
       最後一個月不完整（is_complete_month = false），留存會偏低。
+      第一個 cohort（資料起始月）混有更早以前的老客，留存偏高，不宜當新客標竿。
     columns:
       - name: cohort_month
         description: 首購月份的第一天
