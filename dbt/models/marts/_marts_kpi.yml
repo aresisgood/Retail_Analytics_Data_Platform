@@ -1,0 +1,213 @@
+version: 2
+
+# Ticket 10：KPI、國家、時段 marts。KPI 口徑見 docs/spec.md 的 KPI 定義表。
+# 母體：營收類欄位「含訪客交易」；名稱有 identified_ 的欄位「僅已識別客戶」（ADR 0006）。
+
+models:
+  - name: mart_kpi_monthly
+    description: >
+      月度 KPI，粒度為一個月一列（月份來自 dim_date，資料範圍內沒有交易的月份也有一列）。
+      營收類 KPI 含訪客交易；identified_customers 只算已識別客戶，兩者母體不同。
+      Gross 與 Cancelled 各自依事件發生日歸屬月份（ADR 0004）。
+      不完整月份（is_complete_month = false，例如只到 12/9 的 2011-12）照樣列出數字，但不計算 MoM。
+    columns:
+      - name: month_start
+        description: 月份的第一天，例如 2010-12-01
+        data_tests:
+          - unique
+          - not_null
+      - name: is_complete_month
+        description: 整個月都在資料範圍內。false 的月份不可與其他月份直接比較
+        data_tests:
+          - not_null
+      - name: gross_revenue
+        description: SUM(fact_sales.sales_amount)，依銷售發生日歸屬。含訪客交易
+        data_tests:
+          - not_null
+      - name: cancelled_revenue
+        description: SUM(fact_cancellations.cancelled_amount)，依取消發生日歸屬（不是原訂單日）。含訪客交易
+        data_tests:
+          - not_null
+      - name: net_revenue
+        description: gross_revenue − cancelled_revenue。含訪客交易
+        data_tests:
+          - not_null
+      - name: orders
+        description: COUNT(DISTINCT invoice_no)，不同的銷售發票數。含訪客交易
+        data_tests:
+          - not_null
+      - name: aov
+        description: 平均客單價 = gross_revenue ÷ orders（四捨五入到 2 位）。含訪客交易；沒有訂單的月份為 NULL
+      - name: units_sold
+        description: SUM(fact_sales.quantity)。含訪客交易
+        data_tests:
+          - not_null
+      - name: identified_customers
+        description: >
+          Unique Customers：當月有購買的不同 customer_id 數。僅已識別客戶，不含訪客（ADR 0006），
+          所以不能拿營收 ÷ 這個數字當成「每位客戶貢獻」。
+        data_tests:
+          - not_null
+      - name: guest_gross_revenue
+        description: gross_revenue 中來自訪客交易（沒有 Customer ID）的部分，用來揭露兩種母體的差距
+        data_tests:
+          - not_null
+      - name: previous_month_net_revenue
+        description: 上一個日曆月的 net_revenue；第一個月為 NULL
+      - name: mom_growth
+        description: >
+          (本月 Net − 上月 Net) ÷ 上月 Net，四捨五入到 4 位（0.1765 = +17.65%）。
+          本月或上月不完整、或上月 Net 為 0 時為 NULL
+
+  - name: mart_country
+    description: >
+      國家別營收、客戶數、AOV，粒度為一個國家一列。國家取交易明細上的國家（下單當時寄送的國家），
+      不是 dim_customer 的最新國家，因為訪客交易沒有客戶、只有交易上才有國家；
+      營收類欄位含訪客交易，identified_customers 只算已識別客戶。
+    columns:
+      - name: country
+        description: 交易明細上的國家；來源空白時為 'Unknown'
+        data_tests:
+          - unique
+          - not_null
+      - name: gross_revenue
+        description: 該國的 SUM(sales_amount)。含訪客交易
+        data_tests:
+          - not_null
+      - name: cancelled_revenue
+        description: 該國取消明細的 SUM(cancelled_amount)。含訪客交易
+        data_tests:
+          - not_null
+      - name: net_revenue
+        description: gross_revenue − cancelled_revenue。含訪客交易
+        data_tests:
+          - not_null
+      - name: orders
+        description: 不同的銷售發票數。含訪客交易
+        data_tests:
+          - not_null
+      - name: aov
+        description: gross_revenue ÷ orders（四捨五入到 2 位）。含訪客交易；只有取消、沒有銷售的國家為 NULL
+      - name: units_sold
+        description: SUM(quantity)。含訪客交易
+        data_tests:
+          - not_null
+      - name: identified_customers
+        description: >
+          在該國有購買的不同 customer_id 數。僅已識別客戶，不含訪客。
+          同一位客戶若在兩個國家都下過單，兩國各算一次，所以各國加總可能大於全體客戶數
+        data_tests:
+          - not_null
+      - name: guest_gross_revenue
+        description: gross_revenue 中來自訪客交易的部分
+        data_tests:
+          - not_null
+      - name: share_of_gross_revenue
+        description: 該國 gross_revenue 占全體 gross_revenue 的比例（四捨五入到 4 位）
+      - name: gross_revenue_rank
+        description: 依 gross_revenue 由高到低的名次，1 = 最高
+        data_tests:
+          - not_null
+
+  - name: mart_time_patterns
+    description: >
+      營收的時間分布，粒度為「一種時間切法的一個值一列」：pattern_type 為
+      MONTH_OF_YEAR（1–12）、ISO_WEEK（1–53）、DAY_OF_WEEK（ISO，1 = 週一 … 7 = 週日）、HOUR（0–23）。
+      每一種切法的所有值都有一列，即使完全沒有交易：星期六幾乎不營業，
+      會看到 calendar_days 約 105 天、trading_days 只有 1 天，而不是「星期六業績差」。
+      比較不同值時請用 avg_gross_revenue_per_trading_day，不要直接比 gross_revenue
+      （各值的營業天數不同，例如 2011-12 只有 9 天）。
+      只看銷售（Gross Revenue，含訪客交易），因為問題是「客人什麼時候買」；取消另有分析 mart。
+    data_tests:
+      # 粒度：每種切法的每個值只有一列
+      - unique:
+          column_name: "pattern_type || ':' || period_value"
+    columns:
+      - name: pattern_type
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MONTH_OF_YEAR", "ISO_WEEK", "DAY_OF_WEEK", "HOUR"]
+      - name: period_value
+        description: 該切法下的值，例如 DAY_OF_WEEK 的 6 = 週六、HOUR 的 13 = 13:00–13:59
+        data_tests:
+          - not_null
+      - name: period_label
+        description: 給報表顯示用的名稱，例如 Saturday、13:00
+        data_tests:
+          - not_null
+      - name: calendar_days
+        description: >
+          資料範圍內有幾個日曆日屬於這個值（HOUR 為全部日曆日，因為每天都有這個小時）
+        data_tests:
+          - not_null
+      - name: trading_days
+        description: 其中有銷售的天數。trading_days = 0 代表「不營業」，不是「業績差」
+        data_tests:
+          - not_null
+      - name: trading_day_ratio
+        description: trading_days ÷ calendar_days（四捨五入到 4 位）。接近 0 表示這個時段基本上不營業
+      - name: gross_revenue
+        description: SUM(sales_amount)。含訪客交易
+        data_tests:
+          - not_null
+      - name: orders
+        description: 不同的銷售發票數。含訪客交易
+        data_tests:
+          - not_null
+      - name: units_sold
+        data_tests:
+          - not_null
+      - name: avg_gross_revenue_per_trading_day
+        description: gross_revenue ÷ trading_days（四捨五入到 2 位）。不營業（trading_days = 0）為 NULL
+      - name: share_of_gross_revenue
+        description: 占同一種切法全體 gross_revenue 的比例（四捨五入到 4 位）
+
+unit_tests:
+  # 名稱會成為暫存表名，Postgres 限制 63 個字元以內
+  - name: mart_kpi_monthly_skips_mom_for_incomplete_months
+    description: >
+      MoM = (本月 Net − 上月 Net) ÷ 上月 Net，只在本月與上月都完整時計算。
+      資料從月中開始的第一個月不完整，所以下一個月也不計算；最後一個不完整月份不計算；
+      整個月沒交易的月份仍有一列（Net 為 0），它的下一個月因為除以 0 也不計算。
+    model: mart_kpi_monthly
+    given:
+      - input: ref('dim_date')
+        rows:
+          # 每個月給一天就夠：mart 只用 dim_date 決定「有哪些月份」與「是否完整」
+          - {date_key: 20101120, full_date: "2010-11-20", is_complete_month: false}
+          - {date_key: 20101201, full_date: "2010-12-01", is_complete_month: true}
+          - {date_key: 20110101, full_date: "2011-01-01", is_complete_month: true}
+          - {date_key: 20110201, full_date: "2011-02-01", is_complete_month: true}
+          - {date_key: 20110301, full_date: "2011-03-01", is_complete_month: true}
+          - {date_key: 20110401, full_date: "2011-04-01", is_complete_month: false}
+      - input: ref('fact_sales')
+        rows:
+          - {date_key: 20101120, invoice_no: "1", customer_key: "a", quantity: 1, sales_amount: "100.00", is_guest: false}
+          - {date_key: 20101201, invoice_no: "2", customer_key: "a", quantity: 1, sales_amount: "200.00", is_guest: false}
+          - {date_key: 20110101, invoice_no: "3", customer_key: "a", quantity: 1, sales_amount: "150.00", is_guest: false}
+          # 2011-02 整個月沒有交易
+          - {date_key: 20110301, invoice_no: "4", customer_key: "a", quantity: 1, sales_amount: "50.00", is_guest: false}
+          - {date_key: 20110401, invoice_no: "5", customer_key: "a", quantity: 1, sales_amount: "10.00", is_guest: false}
+      - input: ref('fact_cancellations')
+        rows:
+          # 1 月的取消算在 1 月：Net = 150 − 30 = 120
+          - {date_key: 20110101, cancelled_amount: "30.00"}
+      - input: ref('dim_customer')
+        rows:
+          - {customer_key: "a", customer_id: "17850"}
+    expect:
+      rows:
+        # 第一個月：沒有上月
+        - {month_start: "2010-11-01", net_revenue: "100.00", mom_growth: null}
+        # 上月不完整：若照算會是 +100%，那是假的成長
+        - {month_start: "2010-12-01", net_revenue: "200.00", mom_growth: null}
+        # (120 − 200) ÷ 200 = −0.4
+        - {month_start: "2011-01-01", net_revenue: "120.00", mom_growth: "-0.4000"}
+        # (0 − 120) ÷ 120 = −1
+        - {month_start: "2011-02-01", net_revenue: "0", mom_growth: "-1.0000"}
+        # 上月 Net 為 0，無法計算成長率
+        - {month_start: "2011-03-01", net_revenue: "50.00", mom_growth: null}
+        # 本月不完整
+        - {month_start: "2011-04-01", net_revenue: "10.00", mom_growth: null}
