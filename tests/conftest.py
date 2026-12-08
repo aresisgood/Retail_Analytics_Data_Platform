@@ -1,6 +1,7 @@
 """共用測試環境：連接真實 Postgres 的測試資料庫，以及 fixture 批次檔產生工具。
 
-- 測試資料庫 `retail_test` 與開發用的 `retail_dw` 分開，測試永遠不會動到開發資料。
+- 測試資料庫 `retail_test`（可用 RETAIL_TEST_DB 改名）與開發用的 `retail_dw` 分開，
+  測試永遠不會動到開發資料。
 - 連線設定沿用 .env 的 POSTGRES_* 變數（預設 localhost:5433 retail/retail）。
 - 每個用到 `warehouse` 的測試都從「完全空的資料庫」開始：Loader 的 raw / audit 與
   dbt 的各層 schema 整個刪掉。schema 與資料表由寫入的一方自己建立（誰寫入，誰定義），
@@ -21,7 +22,8 @@ import pytest
 
 from retail_platform.source_schema import SOURCE_HEADER
 
-TEST_DB = "retail_test"
+# 可用 RETAIL_TEST_DB 換名字：多個 worktree 同時跑測試時，各自用自己的測試資料庫，互不覆蓋
+TEST_DB = os.environ.get("RETAIL_TEST_DB", "retail_test")
 LOADER_SCHEMAS = ("raw", "audit")
 # dbt 每一層一個 schema；intermediate 從 Ticket 04 才會出現，刪除不存在的 schema 不會出錯
 DBT_SCHEMAS = ("analytics", "staging", "intermediate", "marts")
