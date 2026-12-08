@@ -1,6 +1,6 @@
 # 0007 禮券（Gift Voucher）不算商品營收
 
-- 狀態：Proposed（Ticket 04 由 Claude 先依建議實作，待作者確認後改為 Accepted）
+- 狀態：Accepted（2026-12-09 作者確認）
 - 日期：2026-12-09
 
 ## 背景

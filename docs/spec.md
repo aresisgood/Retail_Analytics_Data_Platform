@@ -154,7 +154,7 @@
      3. `NON_MERCHANDISE`：stock_code 在非商品 seed 清單中（完全相同才算，區分大小寫）
      4. 取消判斷：Invoice 以 C 開頭時，數量為負就是取消明細；數量非負或無法解析則拒絕為 `INVALID_QUANTITY`
      5. 非取消的明細中，數量 ≤ 0 或無法解析，拒絕為 `INVALID_QUANTITY`
-     6. 單價 ≤ 0 或無法解析，拒絕為 `INVALID_PRICE`。取消明細也適用（Ticket 04 新增，待作者確認），因為沒有合法單價就算不出取消金額；真實資料中沒有這種取消明細
+     6. 單價 ≤ 0 或無法解析，拒絕為 `INVALID_PRICE`。取消明細也適用（Ticket 04 新增，作者已確認），因為沒有合法單價就算不出取消金額；真實資料中沒有這種取消明細
      7. 前面都通過、但缺少 Customer ID 的明細（銷售與取消皆是）照常保留，另外標記 `MISSING_CUSTOMER`（ADR 0006）
    - **marts，核心模型**：
      - `dim_date`：以 date spine 產生，含 year、quarter、month、month_name、iso_week、day、day_of_week、is_weekend，並標示 `is_complete_month`
@@ -314,5 +314,5 @@
   - ADR 0004 已依實際資料改為 Accepted 或完成修正
   - 每週的面試自我檢核都已通過
 - **資料授權**：UCI Online Retail II 採用 CC BY 4.0，README 必須註明出處。原始資料與每日批次檔不進 git。
-- **已驗證（2026-11-04）**：來源欄位名稱、資料筆數、日期範圍、非商品代碼候選，見 [source-profile.md](source-profile.md)。來源 schema 與預期一致。待作者決定：StockCode 是否轉大寫（Ticket 05）。已決定：工作表重疊一律取 `Year 2010-2011`（source-profile）；非商品 seed 收錄 source-profile 所列全部候選代碼，禮券也算非商品（ADR 0007，待作者確認）。
+- **已驗證（2026-11-04）**：來源欄位名稱、資料筆數、日期範圍、非商品代碼候選，見 [source-profile.md](source-profile.md)。來源 schema 與預期一致。待作者決定：StockCode 是否轉大寫（Ticket 05）。已決定：工作表重疊一律取 `Year 2010-2011`（source-profile）；非商品 seed 收錄 source-profile 所列全部候選代碼，禮券也算非商品（ADR 0007）。
 - **相關整理**：MOI Area Insight Pipeline 專案暫停並設為 private，其品質閘門與 ADR 的做法已沿用到本專案。
