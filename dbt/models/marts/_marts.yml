@@ -5,11 +5,16 @@ models:
     description: >
       交易明細（Sales Line），粒度為一列銷售明細，只收 intermediate 判定為 SALE 的列。
       只放維度鍵與數字；訪客交易照常收進來，customer_key 指向 Unknown 成員（ADR 0006）。
-      incremental 在 Ticket 07 加上。
+      incremental model（Ticket 07）：unique key 為 raw_row_id，每次只寫入新載入或去向改變的列，
+      --full-refresh 時從 raw 完整重建；兩者結果必須完全相同（tests/test_idempotency.py）。
     columns:
       - name: raw_row_id
         data_tests:
           - unique
+          - not_null
+      - name: loaded_at
+        description: 原始列載入 raw 的時間（raw._loaded_at），incremental 的水位線
+        data_tests:
           - not_null
       - name: customer_key
         description: 指向 dim_customer；訪客交易指向 Unknown 成員
@@ -50,11 +55,16 @@ models:
     description: >
       取消明細（Cancellation Line），粒度為一列取消明細，依取消發生日歸屬期間（ADR 0004）。
       數量與金額存正數。取消對應的規則在 int_cancellations_matched。
-      incremental 在 Ticket 07 加上。
+      incremental model（Ticket 07）：除了新載入的列，取消對應結果改變的列也會重寫
+      （原訂單的檔案被修改、或補跑了較早的批次檔）。
     columns:
       - name: raw_row_id
         data_tests:
           - unique
+          - not_null
+      - name: loaded_at
+        description: 原始列載入 raw 的時間（raw._loaded_at），incremental 的水位線
+        data_tests:
           - not_null
       - name: customer_key
         description: 指向 dim_customer；訪客取消指向 Unknown 成員
@@ -170,6 +180,12 @@ models:
       - name: source_file
         data_tests:
           - not_null
+      - name: created_at
+        description: >
+          原始列載入 raw 的時間（raw._loaded_at），不是 dbt 執行的時間：重跑時不變，
+          所以「同一組檔案跑兩次，marts 完全相同」成立；檔案修改後重新載入才會更新（Ticket 07）
+        data_tests:
+          - not_null
 
   - name: data_quality_flags
     description: 被保留但有疑慮的列。目前只有 MISSING_CUSTOMER（ADR 0006）。
@@ -182,6 +198,10 @@ models:
           - accepted_values:
               arguments:
                 values: ["MISSING_CUSTOMER"]
+      - name: created_at
+        description: 與 rejected_transactions.created_at 相同，是原始列載入 raw 的時間（Ticket 07）
+        data_tests:
+          - not_null
 
 unit_tests:
   # 名稱會成為暫存表名，Postgres 限制 63 個字元以內
@@ -189,6 +209,11 @@ unit_tests:
     description: >
       只收 line_type = SALE 的列（含訪客交易）；sales_amount = quantity × unit_price。
     model: fact_sales
+    # incremental model 的 unit test 必須指定 is_incremental 的值：
+    # 這裡測的是「完整建立」時選哪些列（full refresh／第一次執行）
+    overrides:
+      macros:
+        is_incremental: false
     given:
       - input: ref('int_transactions_routed')
         rows:
@@ -201,6 +226,42 @@ unit_tests:
         # 金額寫成字串：YAML 會把 15.30 讀成浮點數 15.3，與 numeric 的 15.30 比對不相等
         - {raw_row_id: "f.csv:1", sales_amount: "15.30"}
         - {raw_row_id: "f.csv:2", sales_amount: "2.55"}
+
+  - name: fact_cancellations_incremental_picks_new_and_rematched
+    description: >
+      incremental 執行時，只寫「上次之後新載入的列」、「fact 裡還沒有的列」與「取消對應結果變了的列」；
+      已在 fact 裡、沒有重新載入、對應結果也沒變的列不重寫（Ticket 07）。
+    model: fact_cancellations
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: ref('int_cancellations_matched')
+        rows:
+          # 1 沒變：已在 fact，對應結果相同 → 不重寫
+          - {raw_row_id: "a.csv:1", loaded_at: "2026-01-01 00:00:00", matched_sales_key: "s.csv:1", days_to_cancel: 2}
+          # 2 原訂單的檔案改了，改對到另一筆銷售 → 重寫
+          - {raw_row_id: "a.csv:2", loaded_at: "2026-01-01 00:00:00", matched_sales_key: "s.csv:9", days_to_cancel: 5}
+          # 3 補跑較早的檔案後，原本 UNMATCHED 的取消找到原訂單 → 重寫
+          - {raw_row_id: "a.csv:3", loaded_at: "2026-01-01 00:00:00", matched_sales_key: "s.csv:3", days_to_cancel: 1}
+          # 4 一直都是 UNMATCHED：NULL 與 NULL 視為相同 → 不重寫
+          - {raw_row_id: "a.csv:4", loaded_at: "2026-01-01 00:00:00", matched_sales_key: null, days_to_cancel: null}
+          # 5 新批次檔的取消（晚到取消）→ 寫入
+          - {raw_row_id: "b.csv:1", loaded_at: "2026-01-02 00:00:00", matched_sales_key: "s.csv:1", days_to_cancel: 30}
+      # fact 目前的內容。用 format: sql 自己寫型別：一般的 rows 寫法要從資料庫讀 fact 的欄位型別，
+      # 空資料庫第一次 dbt build 時 fact 還不存在，unit test 就會失敗
+      - input: this
+        format: sql
+        rows: |
+          select 'a.csv:1' as raw_row_id, timestamptz '2026-01-01 00:00:00' as loaded_at, 's.csv:1' as matched_sales_key, 2 as days_to_cancel
+          union all select 'a.csv:2', timestamptz '2026-01-01 00:00:00', 's.csv:2', 1
+          union all select 'a.csv:3', timestamptz '2026-01-01 00:00:00', null, null
+          union all select 'a.csv:4', timestamptz '2026-01-01 00:00:00', null, null
+    expect:
+      rows:
+        - {raw_row_id: "a.csv:2", matched_sales_key: "s.csv:9"}
+        - {raw_row_id: "a.csv:3", matched_sales_key: "s.csv:3"}
+        - {raw_row_id: "b.csv:1", matched_sales_key: "s.csv:1"}
 
   - name: dim_customer_keeps_latest_country_and_purchase_dates
     description: >

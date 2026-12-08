@@ -7,7 +7,26 @@
 -- 這裡只挑欄位、算鍵與金額，規則只寫在一個地方。
 -- 鍵與 fact_sales 共用 macros/dimension_keys.sql：訪客取消的 customer_key 指向 Unknown 成員。
 --
--- 之後的 ticket 會加寬：incremental（07）。
+-- incremental（Ticket 07）：設定與 fact_sales 相同（unique key = raw_row_id、delete+insert、
+-- pre_hook 刪掉已不再是取消明細的列），詳細說明見 fact_sales.sql。差別在「哪些列要寫」：
+--   1. 上次之後新載入的原始列（loaded_at 比 fact 裡最新的還新），與 fact_sales 相同
+--   2. fact 裡沒有、或「取消對應的結果」和 fact 裡不一樣的列
+-- 第 2 點是 fact_sales 沒有的：取消對應要看「別的檔案」的銷售列，取消自己沒變，結果也可能變。
+--   - 晚到取消（最常見）：新的取消對到之前批次已載入的銷售。取消列本身是新載入的，第 1 點就涵蓋，
+--     而 intermediate 每次都拿全部的銷售列來比對，所以對得到之前的批次
+--   - 原訂單的檔案被修改：原本對到的銷售被刪掉或改了，取消要改對別筆或變成 UNMATCHED，
+--     否則 matched_sales_key 會指向不存在、甚至是換了內容的列
+--   - 補跑較早的批次檔（backfill）：原本 UNMATCHED 的取消，現在找得到原訂單了
+-- 取消明細只有約 1.8 萬列，每次和 fact 逐列比對對應結果很便宜。
+
+{{ config(
+    materialized='incremental',
+    unique_key='raw_row_id',
+    incremental_strategy='delete+insert',
+    on_schema_change='fail',
+    pre_hook="{{ delete_fact_rows_without_source(ref('int_cancellations_matched')) }}",
+    indexes=[{'columns': ['raw_row_id'], 'unique': True}]
+) }}
 
 with matched as (
 
@@ -29,5 +48,19 @@ select
     match_status,
     -- 原訂單那列銷售明細的 raw_row_id（= fact_sales 的 unique key）；UNMATCHED 為 NULL
     matched_sales_key,
-    days_to_cancel
+    days_to_cancel,
+    -- 原始列載入 raw 的時間：incremental 的水位線
+    loaded_at
 from matched
+{% if is_incremental() %}
+where
+    matched.loaded_at > (select max(loaded_at) from {{ this }})
+    -- fact 裡找不到「同一列、同一個對應結果」：新出現的取消，或對應結果變了
+    -- （match_status 由 matched_sales_key 決定，不用另外比；is not distinct from 把 NULL 當成相等）
+    or not exists (
+        select 1 from {{ this }} as existing
+        where existing.raw_row_id = matched.raw_row_id
+            and existing.matched_sales_key is not distinct from matched.matched_sales_key
+            and existing.days_to_cancel is not distinct from matched.days_to_cancel
+    )
+{% endif %}

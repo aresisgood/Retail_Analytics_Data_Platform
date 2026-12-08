@@ -69,6 +69,7 @@ select
     cancellations.raw_row_id,
     cancellations.source_file,
     cancellations.row_number,
+    cancellations.loaded_at,
     cancellations.invoice_no,
     cancellations.stock_code,
     cancellations.customer_id,

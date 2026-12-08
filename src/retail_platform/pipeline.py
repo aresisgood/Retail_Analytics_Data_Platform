@@ -37,8 +37,12 @@ class PipelineError(RuntimeError):
     """Pipeline Run 中某個步驟失敗。"""
 
 
-def run(landing_dir: Path) -> list[FileResult]:
+def run(landing_dir: Path, *, full_refresh: bool = False) -> list[FileResult]:
     """執行一次 Pipeline Run，回傳 Loader 對每個檔案的處理結果。
+
+    full_refresh=True 時，incremental 的 fact（fact_sales、fact_cancellations）不接著上次的結果
+    往下做，而是丟掉重建，從 raw 完整算一次（dbt 的 --full-refresh，Ticket 07）。
+    用在規則或欄位改變之後，或懷疑 incremental 結果有誤、想對照時。raw 不受影響。
 
     dbt build 失敗（模型錯誤或 data test 未通過）時丟出 PipelineError。
     """
@@ -46,9 +50,10 @@ def run(landing_dir: Path) -> list[FileResult]:
         os.environ.setdefault(name, value)  # 已設定的（例如測試）不會被蓋掉
 
     results = load(landing_dir)
-    build = dbtRunner().invoke(
-        ["build", "--project-dir", str(DBT_DIR), "--profiles-dir", str(DBT_DIR)]
-    )
+    args = ["build", "--project-dir", str(DBT_DIR), "--profiles-dir", str(DBT_DIR)]
+    if full_refresh:
+        args.append("--full-refresh")
+    build = dbtRunner().invoke(args)
     if not build.success:
         reason = build.exception or "有模型或 data test 未通過，詳見上方 dbt 輸出"
         raise PipelineError(f"dbt build 失敗：{reason}")
@@ -58,9 +63,14 @@ def run(landing_dir: Path) -> list[FileResult]:
 def main() -> None:
     parser = argparse.ArgumentParser(description="執行一次 Pipeline Run（Loader → dbt build）")
     parser.add_argument("--landing", type=Path, default=DEFAULT_LANDING, help="Landing 區目錄")
+    parser.add_argument(
+        "--full-refresh",
+        action="store_true",
+        help="incremental fact 從 raw 完整重建（規則或欄位改變後使用）",
+    )
     args = parser.parse_args()
 
-    for result in run(args.landing):
+    for result in run(args.landing, full_refresh=args.full_refresh):
         if result.status != "SKIPPED":
             print(f"{result.source_file}  {result.status}  rows={result.row_count}")
 

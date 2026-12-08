@@ -82,6 +82,8 @@ select
     raw_row_id,
     source_file,
     row_number,
+    -- 原始列載入 raw 的時間：incremental fact 的水位線（Ticket 07），也是 rejected／flags 的 created_at
+    loaded_at,
     invoice_no,
     stock_code,
     description,

@@ -11,7 +11,36 @@
 -- 訪客交易照常收進來（ADR 0006）：customer_key 指向 dim_customer 的 Unknown 成員，is_guest 為 true。
 -- invoice_no 留在 fact（退化維度）：發票沒有其他屬性，不值得獨立成一張維度，但算訂單數要用它。
 --
--- 之後的 ticket 會加寬：incremental（07）。
+-- incremental（Ticket 07，ADR 0003）：每次只寫需要寫的列，不必整張重建。
+--   unique key = raw_row_id（「檔名:列序」，重建幾次都一樣）。
+--   strategy = delete+insert：新的一批列中有同一個 raw_row_id，先刪舊列再寫入，重跑不會重複。
+--
+--   哪些列要寫（下方 is_incremental() 區塊）：
+--     1. 上次之後新載入的原始列：loaded_at 比 fact 裡最新的還新。批次檔被修改時，Loader 會
+--        刪掉這個檔案的舊列再重新載入，整個檔案的 loaded_at 都變新，所以「被修改的列」也在這裡。
+--     2. fact 裡還沒有的銷售列：沒有重新載入，卻因為「別的檔案」而變成銷售的列。
+--        例：12/2 有一列和 12/1 完全相同，原本被拒絕為重複列；12/1 修改後那列不見了，
+--        12/2 這列變成「第一次出現」，要補進來。
+--   哪些列要刪：pre_hook（macros/delete_fact_rows_without_source.sql）刪掉 intermediate
+--     已經不再算成銷售的列（檔案中被刪掉的列、變成拒絕列或重複列的列）。
+--
+--   為什麼只看這兩種列就夠：fact_sales 的每一欄（鍵、數量、金額）都只由「這一列原始資料」算出來，
+--     不依賴其他列。自己的原始列沒有重新載入、去向也沒變，內容就不可能變。
+--   水位線取自 fact 自己的 max(loaded_at)，而不是「上次執行的時間」：某次 dbt build 中途失敗、
+--     fact 沒寫成，下次的水位線還是舊的，那些列自然會再處理一次，不會漏。
+--   full refresh（pipeline --full-refresh）時整張從 raw 重建；規則或欄位改變後要用它。
+--   on_schema_change='fail'：欄位改了卻沒有 full refresh 就直接失敗，而不是悄悄留下少欄位的舊表。
+--   intermediate 與維度仍是每次整張重建（table）：重複判斷、取消對應、維度的「最新國家」
+--     都需要看全部的列，拆成 incremental 反而容易算錯；它們的成本見 docs/spec.md 的實測。
+
+{{ config(
+    materialized='incremental',
+    unique_key='raw_row_id',
+    incremental_strategy='delete+insert',
+    on_schema_change='fail',
+    pre_hook="{{ delete_fact_rows_without_source(ref('int_transactions_routed'), \"current_rows.line_type = 'SALE'\") }}",
+    indexes=[{'columns': ['raw_row_id'], 'unique': True}]
+) }}
 
 with routed as (
 
@@ -30,6 +59,18 @@ select
     quantity,
     unit_price,
     quantity * unit_price as sales_amount,
-    is_missing_customer as is_guest
+    is_missing_customer as is_guest,
+    -- 原始列載入 raw 的時間：incremental 的水位線
+    loaded_at
 from routed
 where line_type = 'SALE'
+{% if is_incremental() %}
+    and (
+        routed.loaded_at > (select max(loaded_at) from {{ this }})
+        -- fact 是空表時 max 為 NULL，上一行永遠不成立；這一行讓每一列都成立，所以不會漏
+        or not exists (
+            select 1 from {{ this }} as existing
+            where existing.raw_row_id = routed.raw_row_id
+        )
+    )
+{% endif %}
