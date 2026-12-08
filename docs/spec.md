@@ -177,6 +177,9 @@
    - **marts，品質與稽核**：`rejected_transactions`（raw_row_id、invoice_no、stock_code、reason_code、reason_message、source_file、created_at）、`data_quality_flags`、`audit.pipeline_run_summary`
    - **marts，分析**：
      - `mart_kpi_monthly`：Gross、Cancelled、Net Revenue、訂單數、已識別客戶數、AOV、Units Sold、MoM，並標示不完整期間
+       - 粒度一個月一列，月份取自 dim_date（沒有交易的月份也有一列，金額為 0）；另有 `guest_gross_revenue` 揭露訪客營收，客戶數欄位叫 `identified_customers`，名稱即標示母體
+       - Ticket 10 決定（Proposed，待作者確認）：已識別客戶數 = 當期有銷售明細的客戶（只有取消的客戶不算）；MoM 在本月或上月不完整、或上月 Net 為 0 時為 NULL；AOV 四捨五入到 2 位、MoM 到 4 位
+       - 真實資料：最後一個完整月份 2011-11 的 Net Revenue 1,427,124.54、MoM +34.42%；2011-12（只到 12/9）不計算 MoM
      - `mart_customer_rfm`：RFM 分數與分群
      - `mart_cohort_retention`：cohort_month、months_since_first、customers、retention_rate
      - `mart_product_abc`：商品累積占比與 ABC 等級
@@ -189,7 +192,10 @@
        - Proposed（待作者確認）：天數分組為 0（同日）、1、2–7、8–30、31–90、91 天以上（與 ADR 0004 的分布表一致）；國家取自取消明細本身而非 dim_customer（訪客取消也有國家）；資料前 3 個月（dbt 變數）的取消標為 warmup
        - 營運 KPI 一律用 fact_cancellations（依取消發生日），不用這張表
      - `mart_time_patterns`：月、週、星期、時段
+       - Ticket 10 決定（Proposed，待作者確認）：一張長表，`pattern_type` 為 MONTH_OF_YEAR、ISO_WEEK、DAY_OF_WEEK、HOUR，跨年合併看季節性（逐月趨勢看 mart_kpi_monthly）；只算 Gross Revenue（問的是「客人什麼時候買」）
+       - 每個值都有一列，附 `calendar_days`、`trading_days`、`avg_gross_revenue_per_trading_day`：真實資料的星期六有 105 個日曆日、只有 1 個營業日，看得出是「不營業」而不是「業績差」
      - `mart_country`：國家別營收、客戶數、AOV
+       - Ticket 10 決定（Proposed，待作者確認）：國家取交易明細上的國家（以 raw_row_id 回 intermediate 查），不用 dim_customer 的最新國家，因為訪客交易沒有客戶國家；各國營收加總 = Gross Revenue
    - **incremental 策略**：`fact_sales` 與 `fact_cancellations` 為 incremental model，unique key 為來源列的 `_raw_row_id`（重複列以第一次出現者為準）。每次執行處理「上次處理後新載入的原始列」；dbt 搭配 full-refresh 參數時從 raw 完整重建。
    - **seeds**：非商品 stock_code 清單、RFM 分數對應分群的規則。
    - **dbt 變數**：ABC 分級門檻（預設 0.80、0.95），RFM 參考日（預設為資料最大日期的隔天）。
