@@ -1,0 +1,83 @@
+version: 2
+
+models:
+  - name: run_summary_metrics
+    description: >
+      Run Summary 的統計數字（Ticket 08），一列 = 這次 dbt build 後整個倉儲的狀態。
+      Pipeline 在 build 成功後把這一列複製進 audit.pipeline_run_summary（append-only，
+      由 Python 寫入，見 src/retail_platform/run_summary.py）。
+      Input Rows = 銷售 + 取消 + 拒絕，由 singular test assert_run_summary_rows_add_up 把關。
+    columns:
+      - name: input_rows
+        description: raw.retail_transactions 的列數（所有已載入的原始列）
+        data_tests:
+          - not_null
+      - name: accepted_sales_lines
+        description: fact_sales 的列數
+        data_tests:
+          - not_null
+      - name: cancellation_lines
+        description: fact_cancellations 的列數
+        data_tests:
+          - not_null
+      - name: rejected_rows
+        description: rejected_transactions 的列數，= 各 rejected_<原因碼> 的加總
+        data_tests:
+          - not_null
+      - name: rejected_duplicate_record
+        description: Duplicate Rows。重複列一律拒絕，所以不另外存一欄
+      - name: missing_customer_rows
+        description: >
+          標記 MISSING_CUSTOMER 的列數（訪客銷售 + 訪客取消）。是標記不是去向，不加進 Input Rows 的等式
+        data_tests:
+          - not_null
+      - name: cancellation_matched_ratio
+        description: >
+          取消明細中 MATCHED 的比例（以列數）。對應是推測，必須揭露（ADR 0004）。沒有取消時為 NULL
+      - name: cancellation_matched_amount_ratio
+        description: 同上，以 cancelled_amount 計算
+      - name: guest_revenue_share
+        description: 訪客交易占 Gross Revenue 的比例（ADR 0006）。沒有銷售時為 NULL
+
+unit_tests:
+  # 名稱會成為暫存表名，Postgres 限制 63 個字元以內
+  - name: run_summary_ratios_are_null_without_a_denominator
+    description: >
+      沒有取消明細時，MATCHED 比例是 NULL（沒有資料），不是 0%（全部對不到）。
+      有銷售時，訪客營收占比 = 訪客 sales_amount ÷ 全部 sales_amount。
+    model: run_summary_metrics
+    given:
+      - input: source('raw', 'retail_transactions')
+        rows:
+          - {_raw_row_id: "f.csv:1"}
+          - {_raw_row_id: "f.csv:2"}
+          - {_raw_row_id: "f.csv:3"}
+      - input: ref('fact_sales')
+        rows:
+          - {raw_row_id: "f.csv:1", sales_amount: "30.00", is_guest: false}
+          - {raw_row_id: "f.csv:2", sales_amount: "10.00", is_guest: true}
+      - input: ref('fact_cancellations')
+        format: sql
+        rows: |
+          select
+              cast(null as text) as raw_row_id,
+              cast(null as text) as match_status,
+              cast(null as numeric) as cancelled_amount
+          where false
+      - input: ref('rejected_transactions')
+        rows:
+          - {raw_row_id: "f.csv:3", reason_code: "INVALID_PRICE"}
+      - input: ref('data_quality_flags')
+        rows:
+          - {raw_row_id: "f.csv:2", reason_code: "MISSING_CUSTOMER"}
+    expect:
+      rows:
+        - input_rows: 3
+          accepted_sales_lines: 2
+          cancellation_lines: 0
+          rejected_rows: 1
+          rejected_invalid_price: 1
+          missing_customer_rows: 1
+          cancellation_matched_ratio: null
+          cancellation_matched_amount_ratio: null
+          guest_revenue_share: "0.250000"
