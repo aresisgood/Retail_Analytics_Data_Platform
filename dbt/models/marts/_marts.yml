@@ -3,15 +3,92 @@ version: 2
 models:
   - name: fact_sales
     description: >
-      交易明細（Sales Line），只收 intermediate 判定為 SALE 的列。
-      訪客交易照常收進來（ADR 0006）。維度 key 與 incremental 在之後的 ticket 加上。
+      交易明細（Sales Line），粒度為一列銷售明細，只收 intermediate 判定為 SALE 的列。
+      只放維度鍵與數字；訪客交易照常收進來，customer_key 指向 Unknown 成員（ADR 0006）。
+      incremental 在 Ticket 07 加上。
     columns:
       - name: raw_row_id
         data_tests:
           - unique
           - not_null
+      - name: customer_key
+        description: 指向 dim_customer；訪客交易指向 Unknown 成員
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+      - name: product_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_key
+      - name: date_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: transaction_hour
+        description: 交易發生的小時（0–23），時段分析用
+        data_tests:
+          - not_null
       - name: sales_amount
         description: quantity × unit_price
+        data_tests:
+          - not_null
+      - name: is_guest
+        description: 缺少 Customer ID 的訪客交易（ADR 0006）
+        data_tests:
+          - not_null
+
+  - name: dim_customer
+    description: >
+      客戶維度（Type 1），粒度為一位客戶一列，另有一列 Unknown 成員代表所有訪客交易
+      （customer_id 為 NULL）。country 取最新一筆明細；購買日只看銷售明細。
+    columns:
+      - name: customer_key
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_id
+        description: Unknown 成員為 NULL，其餘每位客戶一個
+        data_tests:
+          - unique
+
+  - name: dim_product
+    description: >
+      商品維度（Type 1），粒度為一個 stock_code 一列（staging 已轉大寫）。
+      product_name 取最常出現的描述，次數相同取最新的。
+    columns:
+      - name: product_key
+        data_tests:
+          - unique
+          - not_null
+      - name: stock_code
+        data_tests:
+          - unique
+          - not_null
+
+  - name: dim_date
+    description: >
+      日期維度，以 date spine 產生，粒度為一天一列，涵蓋資料第一天到最後一天（含沒有交易的日子）。
+      is_complete_month 標示該月是否整月都在資料範圍內（2011-12 只到 12/9，為不完整月份）。
+    columns:
+      - name: date_key
+        description: 整數 YYYYMMDD，例如 20101201
+        data_tests:
+          - unique
+          - not_null
+      - name: full_date
+        data_tests:
+          - unique
+          - not_null
+      - name: is_complete_month
         data_tests:
           - not_null
 
@@ -62,3 +139,75 @@ unit_tests:
         # 金額寫成字串：YAML 會把 15.30 讀成浮點數 15.3，與 numeric 的 15.30 比對不相等
         - {raw_row_id: "f.csv:1", sales_amount: "15.30"}
         - {raw_row_id: "f.csv:2", sales_amount: "2.55"}
+
+  - name: dim_customer_keeps_latest_country_and_purchase_dates
+    description: >
+      Type 1：國家取最新一筆明細；首購日與最後購買日只看銷售（取消不算購買）。
+      只出現在取消明細的客戶也有一列（購買日為 NULL）；被拒絕的列不產生客戶；另有一列 Unknown 成員。
+    model: dim_customer
+    given:
+      - input: ref('int_transactions_routed')
+        rows:
+          # 17850 從英國搬到法國；最晚的一筆是取消，國家仍以它為準，但購買日不算它
+          - {raw_row_id: "f.csv:1", source_file: "f.csv", row_number: 1, line_type: "SALE", customer_id: "17850", country: "United Kingdom", invoice_date: "2010-12-01 08:26:00"}
+          - {raw_row_id: "f.csv:2", source_file: "f.csv", row_number: 2, line_type: "SALE", customer_id: "17850", country: "France", invoice_date: "2011-03-05 10:00:00"}
+          - {raw_row_id: "f.csv:3", source_file: "f.csv", row_number: 3, line_type: "CANCELLATION", customer_id: "17850", country: "France", invoice_date: "2011-04-01 09:00:00"}
+          # 只有取消、沒有購買
+          - {raw_row_id: "f.csv:4", source_file: "f.csv", row_number: 4, line_type: "CANCELLATION", customer_id: "13085", country: "Germany", invoice_date: "2011-01-10 09:00:00"}
+          # 被拒絕的列不算客戶
+          - {raw_row_id: "f.csv:5", source_file: "f.csv", row_number: 5, line_type: "REJECTED", customer_id: "99999", country: "Spain", invoice_date: "2011-01-10 09:00:00"}
+          # 訪客交易不產生客戶，由 Unknown 成員代表
+          - {raw_row_id: "f.csv:6", source_file: "f.csv", row_number: 6, line_type: "SALE", customer_id: null, country: "United Kingdom", invoice_date: "2011-01-10 09:00:00"}
+    expect:
+      rows:
+        - {customer_id: "17850", country: "France", first_purchase_date: "2010-12-01", last_purchase_date: "2011-03-05"}
+        - {customer_id: "13085", country: "Germany", first_purchase_date: null, last_purchase_date: null}
+        - {customer_id: null, country: null, first_purchase_date: null, last_purchase_date: null}
+
+  - name: dim_product_names_each_code_by_most_frequent_description
+    description: >
+      一個 stock_code 一列，商品名稱取最常出現的描述；次數相同時取最新出現的描述。
+      空白描述不投票。只出現在取消明細的商品也有一列；被拒絕的列不產生商品。
+    model: dim_product
+    given:
+      - input: ref('int_transactions_routed')
+        rows:
+          # 2 票對 1 票：即使少數派的描述比較新，仍以次數多的為準
+          - {raw_row_id: "f.csv:1", source_file: "f.csv", row_number: 1, line_type: "SALE", stock_code: "85123A", description: "WHITE HANGING HEART T-LIGHT HOLDER", invoice_date: "2010-12-01 08:26:00"}
+          - {raw_row_id: "f.csv:2", source_file: "f.csv", row_number: 2, line_type: "SALE", stock_code: "85123A", description: "WHITE HANGING HEART T-LIGHT HOLDER", invoice_date: "2010-12-02 08:26:00"}
+          - {raw_row_id: "f.csv:3", source_file: "f.csv", row_number: 3, line_type: "SALE", stock_code: "85123A", description: "CREAM HANGING HEART T-LIGHT HOLDER", invoice_date: "2011-06-01 08:26:00"}
+          - {raw_row_id: "f.csv:4", source_file: "f.csv", row_number: 4, line_type: "SALE", stock_code: "85123A", description: null, invoice_date: "2011-07-01 08:26:00"}
+          # 1 票對 1 票：取最新的描述（商品改名時，新名字才是現況）
+          - {raw_row_id: "f.csv:5", source_file: "f.csv", row_number: 5, line_type: "SALE", stock_code: "22423", description: "REGENCY CAKESTAND 3 TIER", invoice_date: "2010-12-01 08:26:00"}
+          - {raw_row_id: "f.csv:6", source_file: "f.csv", row_number: 6, line_type: "SALE", stock_code: "22423", description: "REGENCY CAKE STAND 3 TIER", invoice_date: "2011-01-01 08:26:00"}
+          # 只出現在取消明細
+          - {raw_row_id: "f.csv:7", source_file: "f.csv", row_number: 7, line_type: "CANCELLATION", stock_code: "21212", description: "PACK OF 72 RETRO SPOT CAKE CASES", invoice_date: "2011-01-01 08:26:00"}
+          # 被拒絕的列不算商品
+          - {raw_row_id: "f.csv:8", source_file: "f.csv", row_number: 8, line_type: "REJECTED", stock_code: "POST", description: "POSTAGE", invoice_date: "2011-01-01 08:26:00"}
+    expect:
+      rows:
+        - {stock_code: "85123A", product_name: "WHITE HANGING HEART T-LIGHT HOLDER"}
+        - {stock_code: "22423", product_name: "REGENCY CAKE STAND 3 TIER"}
+        - {stock_code: "21212", product_name: "PACK OF 72 RETRO SPOT CAKE CASES"}
+
+  - name: dim_date_fills_every_day_and_flags_partial_months
+    description: >
+      從資料第一天到最後一天，每天一列（沒有交易、只有被拒絕列的日子也算）。
+      資料從月中開始或在月中結束，該月就不完整。星期採 ISO：1 = 週一，6、7 為週末。
+    model: dim_date
+    given:
+      - input: ref('int_transactions_routed')
+        rows:
+          - {raw_row_id: "f.csv:1", line_type: "SALE", invoice_date: "2011-11-29 08:00:00"}
+          # 最後一天只有被拒絕的列：來源仍有送資料，涵蓋範圍算到這天
+          - {raw_row_id: "f.csv:2", line_type: "REJECTED", invoice_date: "2011-12-04 17:00:00"}
+          # 日期無法解析的列不影響涵蓋範圍
+          - {raw_row_id: "f.csv:3", line_type: "REJECTED", invoice_date: null}
+    expect:
+      rows:
+        - {date_key: 20111129, full_date: "2011-11-29", year: 2011, quarter: 4, month: 11, month_name: "November", iso_week: 48, day: 29, day_of_week: 2, is_weekend: false, is_complete_month: false}
+        - {date_key: 20111130, full_date: "2011-11-30", year: 2011, quarter: 4, month: 11, month_name: "November", iso_week: 48, day: 30, day_of_week: 3, is_weekend: false, is_complete_month: false}
+        - {date_key: 20111201, full_date: "2011-12-01", year: 2011, quarter: 4, month: 12, month_name: "December", iso_week: 48, day: 1, day_of_week: 4, is_weekend: false, is_complete_month: false}
+        - {date_key: 20111202, full_date: "2011-12-02", year: 2011, quarter: 4, month: 12, month_name: "December", iso_week: 48, day: 2, day_of_week: 5, is_weekend: false, is_complete_month: false}
+        - {date_key: 20111203, full_date: "2011-12-03", year: 2011, quarter: 4, month: 12, month_name: "December", iso_week: 48, day: 3, day_of_week: 6, is_weekend: true, is_complete_month: false}
+        - {date_key: 20111204, full_date: "2011-12-04", year: 2011, quarter: 4, month: 12, month_name: "December", iso_week: 48, day: 4, day_of_week: 7, is_weekend: true, is_complete_month: false}

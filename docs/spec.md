@@ -148,19 +148,27 @@
 
 3. **dbt 專案**
    - **staging**：一對一對應 raw 資料表。負責重新命名為 snake_case、去除空白、型別轉換（無法轉換時給 NULL 並保留原值），並把 Customer ID 由浮點字串正規化為整數字串。
+     - **StockCode 轉大寫**（作者決定，2026-12-09，Ticket 05）：來源有 173 個代碼含小寫字母（例如 `85123a`），其中 172 個也有大寫版本，是同一個商品。轉大寫後 dim_product 的粒度是「大寫 stock_code」：真實資料中銷售與取消明細的代碼由 4,909 個合併為 4,739 個（3,239 列小寫明細併入大寫商品）。
+     - 影響：非商品 seed 必須全寫大寫（`GIFT_0001_*`，移除重複的 `m`），否則小寫禮券會比對不到而變成銷售；由 singular test `assert_non_merchandise_codes_are_uppercase` 把關。重複判斷改以大寫代碼比對，真實資料中沒有「只差大小寫」的重複列，因此各原因碼數量與 Gross Revenue（19,643,861.637）都不變。
    - **intermediate**：判斷每一列的去向，結果只有四種：sales line、cancellation line、rejected、或保留但加上標記。判斷順序依序為：
      1. `MISSING_INVOICE`、`MISSING_STOCK_CODE`、`INVALID_DATE`：缺少發票、缺少商品代碼、或日期無法解析
      2. `DUPLICATE_RECORD`：所有來源欄位完全相同時，保留第一次出現的那列（依檔名、列序），其餘拒絕。比對時忽略前後空白；數字與日期比對原始文字，避免兩個不同的無法解析值都變成 NULL 而被誤判為重複
-     3. `NON_MERCHANDISE`：stock_code 在非商品 seed 清單中（完全相同才算，區分大小寫）
+     3. `NON_MERCHANDISE`：stock_code 在非商品 seed 清單中（與 staging 轉成大寫後的代碼完全相同才算）
      4. 取消判斷：Invoice 以 C 開頭時，數量為負就是取消明細；數量非負或無法解析則拒絕為 `INVALID_QUANTITY`
      5. 非取消的明細中，數量 ≤ 0 或無法解析，拒絕為 `INVALID_QUANTITY`
      6. 單價 ≤ 0 或無法解析，拒絕為 `INVALID_PRICE`。取消明細也適用（Ticket 04 新增，作者已確認），因為沒有合法單價就算不出取消金額；真實資料中沒有這種取消明細
      7. 前面都通過、但缺少 Customer ID 的明細（銷售與取消皆是）照常保留，另外標記 `MISSING_CUSTOMER`（ADR 0006）
    - **marts，核心模型**：
      - `dim_date`：以 date spine 產生，含 year、quarter、month、month_name、iso_week、day、day_of_week、is_weekend，並標示 `is_complete_month`
+       - 範圍為資料第一天到最後一天（所有日期可解析的原始列，含被拒絕列），沒有交易的日子也有一列；date_key 為整數 YYYYMMDD
+       - day_of_week 採 ISO（1 = 週一 … 7 = 週日）；`is_complete_month` = 該月第一天與最後一天都在資料範圍內（真實資料只有 2011-12 不完整）
      - `dim_customer`：Type 1，含 customer_id、country（取最新）、first_purchase_date、last_purchase_date，另有一筆 Unknown 成員
-     - `dim_product`：Type 1，stock_code 搭配最常出現的 description
+       - 客戶來自銷售與取消明細（只出現在取消明細的客戶也有一列，購買日為 NULL）；購買日只看銷售明細
+       - Unknown 成員的 customer_key 為 `'-1'`、customer_id 為 NULL，所以 COUNT(DISTINCT customer_id) 不會把它算成客戶
+     - `dim_product`：Type 1，stock_code（大寫）搭配最常出現的 description 作為 product_name；次數相同取最新出現的，空白描述不投票。商品來自銷售與取消明細
      - `fact_sales`：粒度為 sales line，含 invoice_no、customer_key、product_key、date_key、transaction_hour、quantity、unit_price、sales_amount（= quantity × unit_price）、is_guest
+       - 維度鍵（Ticket 05 決定）：customer_key、product_key 為自然鍵的 hash（`dbt.hash`，跨資料庫），fact 與維度共用 `macros/dimension_keys.sql`。不用 row_number 編號，因為重建時編號會變，incremental fact 的舊列會指錯
+       - stock_code 與 invoice_date 不留在 fact，改由 dim_product、dim_date 查；invoice_no 留在 fact（退化維度）
      - `fact_cancellations`：粒度為 cancellation line，含 cancelled_amount（正數）、match_status、matched_sales_key、days_to_cancel（ADR 0004）
    - **marts，品質與稽核**：`rejected_transactions`（raw_row_id、invoice_no、stock_code、reason_code、reason_message、source_file、created_at）、`data_quality_flags`、`audit.pipeline_run_summary`
    - **marts，分析**：
@@ -314,5 +322,5 @@
   - ADR 0004 已依實際資料改為 Accepted 或完成修正
   - 每週的面試自我檢核都已通過
 - **資料授權**：UCI Online Retail II 採用 CC BY 4.0，README 必須註明出處。原始資料與每日批次檔不進 git。
-- **已驗證（2026-11-04）**：來源欄位名稱、資料筆數、日期範圍、非商品代碼候選，見 [source-profile.md](source-profile.md)。來源 schema 與預期一致。待作者決定：StockCode 是否轉大寫（Ticket 05）。已決定：工作表重疊一律取 `Year 2010-2011`（source-profile）；非商品 seed 收錄 source-profile 所列全部候選代碼，禮券也算非商品（ADR 0007）。
+- **已驗證（2026-11-04）**：來源欄位名稱、資料筆數、日期範圍、非商品代碼候選，見 [source-profile.md](source-profile.md)。來源 schema 與預期一致。已決定：StockCode 在 staging 轉大寫（Ticket 05，見 dbt 專案的 staging）；工作表重疊一律取 `Year 2010-2011`（source-profile）；非商品 seed 收錄 source-profile 所列全部候選代碼，禮券也算非商品（ADR 0007）。
 - **相關整理**：MOI Area Insight Pipeline 專案暫停並設為 private，其品質閘門與 ADR 的做法已沿用到本專案。

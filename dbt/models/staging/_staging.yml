@@ -15,7 +15,8 @@ unit_tests:
   - name: stg_trims_text_and_keeps_unparseable_values_as_raw
     description: >
       文字欄位 trim 前後空白、空字串轉 NULL；無法轉型的值給 NULL，原始文字原封不動保留在 *_raw。
-      Postgres 會接受的特殊字（NaN、now）也必須給 NULL；Customer ID 去掉浮點尾巴 .0。
+      Postgres 會接受的特殊字（NaN、now）也必須給 NULL；Customer ID 去掉浮點尾巴 .0；
+      StockCode 轉大寫（docs/spec.md：85123a 與 85123A 是同一商品）。
     model: stg_retail_transactions
     given:
       - input: source('raw', 'retail_transactions')
@@ -26,8 +27,11 @@ unit_tests:
           - {_raw_row_id: "f.csv:2", Invoice: "536366", StockCode: "22423", Quantity: "abc", InvoiceDate: "2010-13-45 08:26:00", Price: "2,55", "Customer ID": "17850", Country: " "}
           # Postgres 轉型會接受、但不是真資料的特殊字；Customer ID 被存成浮點字串
           - {_raw_row_id: "f.csv:3", Invoice: "536367", StockCode: "84879", Quantity: "8", InvoiceDate: "now", Price: "NaN", "Customer ID": "13085.0", Country: "France"}
+          # 同一個商品，來源有時寫成小寫 85123a、尾端還有空白 → 轉大寫，與 85123A 視為同一商品
+          - {_raw_row_id: "f.csv:4", Invoice: "536368", StockCode: "85123a ", Quantity: "1", InvoiceDate: "2010-12-01 08:26:00", Price: "2.55", "Customer ID": "17850", Country: "United Kingdom"}
     expect:
       rows:
         - {raw_row_id: "f.csv:1", invoice_no: "536365", stock_code: "85123A", customer_id: null, country: "United Kingdom", quantity: 6, quantity_raw: " 6 ", invoice_date: "2010-12-01 08:26:00", invoice_date_raw: "2010-12-01 08:26:00", unit_price: 2.55, unit_price_raw: "2.55"}
         - {raw_row_id: "f.csv:2", invoice_no: "536366", stock_code: "22423", customer_id: "17850", country: null, quantity: null, quantity_raw: "abc", invoice_date: null, invoice_date_raw: "2010-13-45 08:26:00", unit_price: null, unit_price_raw: "2,55"}
         - {raw_row_id: "f.csv:3", invoice_no: "536367", stock_code: "84879", customer_id: "13085", country: "France", quantity: 8, quantity_raw: "8", invoice_date: null, invoice_date_raw: "now", unit_price: null, unit_price_raw: "NaN"}
+        - {raw_row_id: "f.csv:4", invoice_no: "536368", stock_code: "85123A", customer_id: "17850", country: "United Kingdom", quantity: 1, quantity_raw: "1", invoice_date: "2010-12-01 08:26:00", invoice_date_raw: "2010-12-01 08:26:00", unit_price: 2.55, unit_price_raw: "2.55"}

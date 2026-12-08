@@ -5,7 +5,8 @@ seeds:
     description: >
       非商品代碼清單：運費、手動調整、折扣、樣品、手續費、測試品、禮券。
       intermediate 依此清單把明細拒絕為 NON_MERCHANDISE。調整規則只改這個 CSV，不改 SQL。
-      比對是「完全相同」（區分大小寫），所以 M 與 m 各列一次。
+      比對是「完全相同」，對象是 staging 轉成大寫後的 StockCode，所以這裡一律寫大寫：
+      寫成小寫的代碼永遠比對不到，禮券會悄悄變成銷售（tests/assert_non_merchandise_codes_are_uppercase.sql 把關）。
       禮券不算商品營收，理由見 docs/adr/0007-gift-vouchers-not-revenue.md。
     config:
       column_types:

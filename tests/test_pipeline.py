@@ -17,9 +17,11 @@ DEC_02 = date(2010, 12, 2)
 
 
 def fact_sales(conn) -> list[tuple]:
+    # fact 只存 product_key，商品代碼要透過 dim_product 查（star schema）
     return conn.execute(
-        "SELECT invoice_no, stock_code, quantity, unit_price, sales_amount"
-        " FROM marts.fact_sales ORDER BY invoice_no, stock_code"
+        "SELECT f.invoice_no, p.stock_code, f.quantity, f.unit_price, f.sales_amount"
+        " FROM marts.fact_sales f JOIN marts.dim_product p USING (product_key)"
+        " ORDER BY f.invoice_no, p.stock_code"
     ).fetchall()
 
 
@@ -153,3 +155,81 @@ def test_unparseable_values_do_not_stop_the_pipeline(warehouse, write_batch, lan
         ("536365", "85123A")
     ]
     assert gross_revenue(warehouse) == Decimal("15.30")
+
+
+def test_lowercase_non_merchandise_codes_are_still_rejected(warehouse, write_batch, landing):
+    # staging 把 StockCode 轉大寫後，seed 清單也必須是大寫，否則禮券與手動調整會悄悄變成銷售
+    write_batch(
+        DEC_01,
+        [
+            sales_row(invoice="536365", stock_code="gift_0001_20", quantity="1", price="17.02"),
+            sales_row(invoice="536366", stock_code="m", quantity="1", price="2.55"),
+            sales_row(invoice="536367", stock_code="85123a", quantity="6", price="2.55"),
+        ],
+    )
+
+    run(landing)
+
+    assert reason_counts(warehouse, "marts.rejected_transactions") == {"NON_MERCHANDISE": 2}
+    assert gross_revenue(warehouse) == Decimal("15.30")
+
+
+def test_guest_sales_point_to_the_unknown_customer(warehouse, write_batch, landing):
+    write_batch(
+        DEC_01,
+        [
+            sales_row(invoice="536365", customer_id="17850"),
+            sales_row(invoice="536366", customer_id=""),
+        ],
+    )
+
+    run(landing)
+
+    # 訪客交易不丟掉：customer_key 指向 Unknown 成員（沒有 customer_id），
+    # 並標示 is_guest（ADR 0006）
+    assert warehouse.execute(
+        "SELECT f.invoice_no, f.is_guest, c.customer_id"
+        " FROM marts.fact_sales f JOIN marts.dim_customer c USING (customer_key)"
+        " ORDER BY f.invoice_no"
+    ).fetchall() == [("536365", False, "17850"), ("536366", True, None)]
+
+
+def test_sales_lines_join_to_product_and_date_dimensions(warehouse, write_batch, landing):
+    write_batch(
+        DEC_01,
+        [
+            sales_row(invoice="536365", stock_code="85123A", invoice_date="2010-12-01 08:26:00"),
+            # 同一個商品，來源寫成小寫：轉大寫後是同一個商品，不會在 dim_product 拆成兩列
+            sales_row(invoice="536366", stock_code="85123a", invoice_date="2010-12-01 15:02:00"),
+        ],
+    )
+
+    run(landing)
+
+    assert warehouse.execute(
+        "SELECT f.invoice_no, p.stock_code, d.full_date, f.transaction_hour"
+        " FROM marts.fact_sales f"
+        " JOIN marts.dim_product p USING (product_key)"
+        " JOIN marts.dim_date d USING (date_key)"
+        " ORDER BY f.invoice_no"
+    ).fetchall() == [
+        ("536365", "85123A", DEC_01, 8),
+        ("536366", "85123A", DEC_01, 15),
+    ]
+    assert warehouse.execute("SELECT count(*) FROM marts.dim_product").fetchone() == (1,)
+
+
+def test_month_cut_off_by_the_last_batch_is_marked_incomplete(warehouse, write_batch, landing):
+    # 與真實資料同樣的情況：最後一個批次在月中（真實資料是 2011-12-09）
+    write_batch(DEC_01, [sales_row(invoice="536365", invoice_date="2010-12-01 08:26:00")])
+    write_batch(
+        date(2011, 1, 15), [sales_row(invoice="541000", invoice_date="2011-01-15 10:00:00")]
+    )
+
+    run(landing)
+
+    # 沒有交易的日子也有一列（date spine）：12 月 31 天全部在，1 月只到 15 日
+    assert warehouse.execute(
+        "SELECT year, month, count(*), bool_and(is_complete_month)"
+        " FROM marts.dim_date GROUP BY year, month ORDER BY year, month"
+    ).fetchall() == [(2010, 12, 31, True), (2011, 1, 15, False)]

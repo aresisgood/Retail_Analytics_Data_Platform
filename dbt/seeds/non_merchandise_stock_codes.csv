@@ -4,7 +4,6 @@ DOT,postage,DOTCOM POSTAGE
 C2,postage,CARRIAGE
 C3,postage,CARRIAGE
 M,manual_adjustment,Manual
-m,manual_adjustment,Manual
 ADJUST,manual_adjustment,Adjustment
 ADJUST2,manual_adjustment,Adjustment
 B,manual_adjustment,Adjust bad debt
@@ -16,12 +15,12 @@ CRUK,fee,CRUK Commission
 TEST001,test,This is a test product.
 TEST002,test,This is a test product.
 GIFT,gift_voucher,Gift Voucher
-gift_0001_10,gift_voucher,Gift Voucher GBP 10
-gift_0001_20,gift_voucher,Gift Voucher GBP 20
-gift_0001_30,gift_voucher,Gift Voucher GBP 30
-gift_0001_40,gift_voucher,Gift Voucher GBP 40
-gift_0001_50,gift_voucher,Gift Voucher GBP 50
-gift_0001_60,gift_voucher,Gift Voucher GBP 60
-gift_0001_70,gift_voucher,Gift Voucher GBP 70
-gift_0001_80,gift_voucher,Gift Voucher GBP 80
-gift_0001_90,gift_voucher,Gift Voucher GBP 90
+GIFT_0001_10,gift_voucher,Gift Voucher GBP 10
+GIFT_0001_20,gift_voucher,Gift Voucher GBP 20
+GIFT_0001_30,gift_voucher,Gift Voucher GBP 30
+GIFT_0001_40,gift_voucher,Gift Voucher GBP 40
+GIFT_0001_50,gift_voucher,Gift Voucher GBP 50
+GIFT_0001_60,gift_voucher,Gift Voucher GBP 60
+GIFT_0001_70,gift_voucher,Gift Voucher GBP 70
+GIFT_0001_80,gift_voucher,Gift Voucher GBP 80
+GIFT_0001_90,gift_voucher,Gift Voucher GBP 90
