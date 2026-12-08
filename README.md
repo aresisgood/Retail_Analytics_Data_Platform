@@ -9,6 +9,9 @@ cp .env.example .env
 uv sync
 docker compose up -d warehouse
 uv run python scripts/download_dataset.py
+uv run python -m retail_platform.source_simulator   # 切成每日批次檔，放到 data/landing/
+uv run python -m retail_platform.pipeline           # Pipeline Run：Loader → dbt build
+uv run pytest                                       # 需要 warehouse 正在執行
 ```
 
 ## Dataset

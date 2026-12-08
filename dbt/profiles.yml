@@ -1,0 +1,17 @@
+# Same connection settings as the Loader: libpq env vars (PG*), no fallbacks here.
+# pipeline.run() fills in the dev defaults, so the Loader and dbt can never point at
+# different databases; a missing variable fails loudly instead of silently using retail_dw.
+# Tests point PGDATABASE at retail_test via conftest.
+# Keep this file ASCII-only (dbt reads it with the system code page on Windows).
+retail_platform:
+  target: dev
+  outputs:
+    dev:
+      type: postgres
+      host: "{{ env_var('PGHOST') }}"
+      port: "{{ env_var('PGPORT') | int }}"
+      user: "{{ env_var('PGUSER') }}"
+      password: "{{ env_var('PGPASSWORD') }}"
+      dbname: "{{ env_var('PGDATABASE') }}"
+      schema: analytics
+      threads: 4

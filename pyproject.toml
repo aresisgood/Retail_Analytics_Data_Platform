@@ -7,8 +7,9 @@ authors = [
     { name = "aresisgood", email = "ares1991723@gmail.com" }
 ]
 requires-python = ">=3.12,<3.13"
-# Pipeline 執行期依賴：只有 Loader 需要的東西
+# Pipeline 執行期依賴：Loader（psycopg）與 dbt（Postgres adapter）
 dependencies = [
+    "dbt-postgres>=1.9",
     "psycopg[binary]>=3.2",
 ]
 

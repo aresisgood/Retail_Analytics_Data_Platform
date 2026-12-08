@@ -1,0 +1,22 @@
+# dbt project config. Run it through src/retail_platform/pipeline.py (Pipeline Run = Loader -> dbt build).
+# Keep this file ASCII-only: on Windows dbt reads it with the system code page (cp950), not UTF-8.
+name: retail_platform
+version: "0.1.0"
+profile: retail_platform
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+clean-targets: ["target", "dbt_packages"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+# Each layer gets its own schema, named exactly as below (see macros/generate_schema_name.sql)
+models:
+  retail_platform:
+    staging:
+      +schema: staging
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table

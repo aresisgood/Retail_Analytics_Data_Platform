@@ -1,0 +1,15 @@
+version: 2
+
+sources:
+  - name: raw
+    description: Loader 寫入的原始資料，全部為文字，原封不動（ADR 0001）。
+    schema: raw
+    tables:
+      - name: retail_transactions
+        description: 每日批次檔的原始列，一列對應批次檔的一列。
+        columns:
+          - name: _raw_row_id
+            description: Raw Row ID，「檔名:列序」。
+            data_tests:
+              - unique
+              - not_null

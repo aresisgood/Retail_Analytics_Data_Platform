@@ -2,8 +2,9 @@
 
 - 測試資料庫 `retail_test` 與開發用的 `retail_dw` 分開，測試永遠不會動到開發資料。
 - 連線設定沿用 .env 的 POSTGRES_* 變數（預設 localhost:5433 retail/retail）。
-- 每個用到 `warehouse` 的測試都從「完全空的資料庫」開始：raw / audit schema 整個刪掉。
-  schema 與資料表由 Loader 自己建立（誰寫入，誰定義），測試不預先建立任何東西。
+- 每個用到 `warehouse` 的測試都從「完全空的資料庫」開始：Loader 的 raw / audit 與
+  dbt 的各層 schema 整個刪掉。schema 與資料表由寫入的一方自己建立（誰寫入，誰定義），
+  測試不預先建立任何東西。
 - 同時設定 libpq 標準環境變數 PG*，讓被測程式不需要傳參數也連得到測試資料庫。
 """
 
@@ -21,7 +22,9 @@ import pytest
 from retail_platform.source_schema import SOURCE_HEADER
 
 TEST_DB = "retail_test"
-MANAGED_SCHEMAS = ("raw", "audit")
+LOADER_SCHEMAS = ("raw", "audit")
+# dbt 每一層一個 schema；intermediate 從 Ticket 04 才會出現，刪除不存在的 schema 不會出錯
+DBT_SCHEMAS = ("analytics", "staging", "intermediate", "marts")
 
 
 def _settings() -> dict[str, str]:
@@ -72,13 +75,18 @@ def warehouse(warehouse_dsn: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[p
         monkeypatch.setenv(key, value)
 
     with psycopg.connect(warehouse_dsn, autocommit=True) as conn:
+        _drop_schemas(conn, DBT_SCHEMAS)
         reset_loader_schemas(conn)
         yield conn
 
 
 def reset_loader_schemas(conn: psycopg.Connection) -> None:
     """把資料庫還原成「Loader 從來沒跑過」的狀態。"""
-    for schema in MANAGED_SCHEMAS:
+    _drop_schemas(conn, LOADER_SCHEMAS)
+
+
+def _drop_schemas(conn: psycopg.Connection, schemas: tuple[str, ...]) -> None:
+    for schema in schemas:
         conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
 
 
