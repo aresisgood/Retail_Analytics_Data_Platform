@@ -170,6 +170,10 @@
        - 維度鍵（Ticket 05 決定）：customer_key、product_key 為自然鍵的 hash（`dbt.hash`，跨資料庫），fact 與維度共用 `macros/dimension_keys.sql`。不用 row_number 編號，因為重建時編號會變，incremental fact 的舊列會指錯
        - stock_code 與 invoice_date 不留在 fact，改由 dim_product、dim_date 查；invoice_no 留在 fact（退化維度）
      - `fact_cancellations`：粒度為 cancellation line，含 cancelled_amount（正數）、match_status、matched_sales_key、days_to_cancel（ADR 0004）
+       - 欄位（Ticket 06）：raw_row_id、invoice_no、customer_key、product_key、date_key（取消發生日）、cancelled_quantity（正數）、unit_price、cancelled_amount、is_guest、match_status、matched_sales_key、days_to_cancel；鍵與 fact_sales 共用同一組 macro
+       - 取消對應規則只寫在 intermediate 的 `int_cancellations_matched`：比的是時間（不只日期）、同時間取載入順序較晚者、同一筆銷售可被多筆取消對到
+       - `matched_sales_key` = 原訂單銷售明細的 raw_row_id（fact_sales 的 unique key）；`days_to_cancel` 為日曆天，同日取消為 0
+       - 真實資料：17,915 列取消，MATCHED 88.54%（金額 93.09%），Cancelled Revenue 716,462.57；同日與晚到取消的分布見 ADR 0004
    - **marts，品質與稽核**：`rejected_transactions`（raw_row_id、invoice_no、stock_code、reason_code、reason_message、source_file、created_at）、`data_quality_flags`、`audit.pipeline_run_summary`
    - **marts，分析**：
      - `mart_kpi_monthly`：Gross、Cancelled、Net Revenue、訂單數、已識別客戶數、AOV、Units Sold、MoM，並標示不完整期間
