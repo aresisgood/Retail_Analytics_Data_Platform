@@ -180,12 +180,20 @@
      - `mart_customer_rfm`：RFM 分數與分群
      - `mart_cohort_retention`：cohort_month、months_since_first、customers、retention_rate
      - `mart_product_abc`：商品累積占比與 ABC 等級
+       - 粒度（Ticket 12）：一個有銷售的商品一列，含 gross_revenue、units_sold、order_count、revenue_rank、revenue_share、cumulative_revenue_share、abc_class；只出現在取消的商品不列入
+       - 邊界規則（Ticket 12，Proposed（待作者確認））：累積占比「含自己」，門檻「含等號」（≤ 0.80 為 A、≤ 0.95 為 B）；同額依 stock_code 排序。占比不四捨五入，避免顯示 0.8000 卻分到 B。第一名商品若自己就超過 A 門檻會是 B，這是依累積占比切線的必然結果
+       - 真實資料：4,725 個商品；A 1,029 個（21.8%）貢獻 79.99%，B 1,262 個（26.7%）15.01%，C 2,434 個（51.5%）5.01%
      - `mart_cancellation_analysis`：依原訂單日期重述，只用於分析
+       - 粒度（Ticket 12）：一筆取消明細一列（與 fact_cancellations 一對一），含取消日、原訂單（original_invoice_no、original_order_date）、days_to_cancel、天數分組、商品、國家、金額、is_in_warmup_period
+       - original_*、days_to_cancel 只有 MATCHED 有值（singular test 把關）；UNMATCHED 在天數分組中自成一組，任何分布圖都看得到它的占比
+       - Proposed（待作者確認）：天數分組為 0（同日）、1、2–7、8–30、31–90、91 天以上（與 ADR 0004 的分布表一致）；國家取自取消明細本身而非 dim_customer（訪客取消也有國家）；資料前 3 個月（dbt 變數）的取消標為 warmup
+       - 營運 KPI 一律用 fact_cancellations（依取消發生日），不用這張表
      - `mart_time_patterns`：月、週、星期、時段
      - `mart_country`：國家別營收、客戶數、AOV
    - **incremental 策略**：`fact_sales` 與 `fact_cancellations` 為 incremental model，unique key 為來源列的 `_raw_row_id`（重複列以第一次出現者為準）。每次執行處理「上次處理後新載入的原始列」；dbt 搭配 full-refresh 參數時從 raw 完整重建。
    - **seeds**：非商品 stock_code 清單、RFM 分數對應分群的規則。
    - **dbt 變數**：ABC 分級門檻（預設 0.80、0.95），RFM 參考日（預設為資料最大日期的隔天）。
+     - Ticket 12 的變數名：`abc_class_a_max_share`（0.80）、`abc_class_b_max_share`（0.95）、`cancellation_warmup_months`（3）
 
 ### KPI 定義
 
@@ -203,7 +211,7 @@
 
 - RFM：Recency 為參考日減去最後購買日，Frequency 為不同訂單數，Monetary 為客戶的 Net Revenue。三項各以五分位給 1–5 分，再依 seed 規則對應到五個分群。門檻依資料分布決定，不手寫固定數值。
 - Cohort：以首購月份分群，計算第 0 至第 N 個月的留存率。
-- ABC：商品依 Gross Revenue 由高到低排序並計算累積占比，再依 dbt 變數的門檻分級。
+- ABC：商品依 Gross Revenue 由高到低排序並計算累積占比，再依 dbt 變數的門檻分級。累積占比含該商品自己，門檻含等號（剛好 0.80 為 A、剛好 0.95 為 B）。
 
 ### 商業問題（DA 主軸）
 
