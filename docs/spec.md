@@ -174,7 +174,7 @@
        - 取消對應規則只寫在 intermediate 的 `int_cancellations_matched`：比的是時間（不只日期）、同時間取載入順序較晚者、同一筆銷售可被多筆取消對到
        - `matched_sales_key` = 原訂單銷售明細的 raw_row_id（fact_sales 的 unique key）；`days_to_cancel` 為日曆天，同日取消為 0
        - 真實資料：17,915 列取消，MATCHED 88.54%（金額 93.09%），Cancelled Revenue 716,462.57；同日與晚到取消的分布見 ADR 0004
-   - **marts，品質與稽核**：`rejected_transactions`（raw_row_id、invoice_no、stock_code、reason_code、reason_message、source_file、created_at）、`data_quality_flags`、`audit.pipeline_run_summary`
+   - **marts，品質與稽核**：`rejected_transactions`（raw_row_id、invoice_no、stock_code、reason_code、reason_message、source_file、created_at）、`data_quality_flags`、`run_summary_metrics`（由 Pipeline 複製進 `audit.pipeline_run_summary`，見「Run Summary」）
    - **marts，分析**：
      - `mart_kpi_monthly`：Gross、Cancelled、Net Revenue、訂單數、已識別客戶數、AOV、Units Sold、MoM，並標示不完整期間
        - 粒度一個月一列，月份取自 dim_date（沒有交易的月份也有一列，金額為 0）；另有 `guest_gross_revenue` 揭露訪客營收，客戶數欄位叫 `identified_customers`，名稱即標示母體
@@ -236,6 +236,13 @@
   - Input Rows、Accepted Sales Lines、Cancellation Lines、Rejected Rows（含各原因碼的數量）、Duplicate Rows、Missing Customer Rows
   - Cancellation MATCHED 比例、訪客交易營收占比
 - 另提供一個報表指令，把最新的 Run Summary 與 KPI 匯出成 Markdown，供 README 引用。README 不手寫任何資料統計數字。
+- 設計決定（Ticket 08，Proposed（待作者確認））：
+  - **dbt 算、Python 寫**：統計規則寫在 dbt 模型 `marts.run_summary_metrics`（一列，與 marts 同口徑、有 lineage 與 data test）；Pipeline 在 `dbt build` 之後由 `run_summary.record()` 把那一列複製進 `audit.pipeline_run_summary`。不讓 dbt 直接寫 audit 表，因為稽核紀錄必須 append-only（同 Load Log）：dbt 的表每次 build 重建、`--full-refresh` 連 incremental 表也會清空；dbt build 失敗時 dbt 也沒機會寫入。
+  - **失敗也留一列**：dbt build 失敗時寫入 status = FAILED 與 message（錯誤原因），統計欄位為 NULL（marts 可能是上一次的舊資料），然後照常丟出 PipelineError。所以每次 Pipeline Run 恰好一列。
+  - **檔案數是「這一次」，列數是「跑完後的累計」**：files_loaded／files_failed／files_skipped 描述本次 Loader 做了什麼；列數與比例描述本次執行後整個倉儲的狀態（README 引用的是整份資料集的數字），兩次之間的差就是新增的部分。
+  - 欄位：run_id、started_at、finished_at、status、message、files_loaded、files_failed、files_skipped、input_rows、accepted_sales_lines、cancellation_lines、rejected_rows、`rejected_<原因碼>`（7 個 dbt 原因碼各一欄，方便畫趨勢）、missing_customer_rows、cancellation_matched_ratio（列數）、cancellation_matched_amount_ratio（金額）、guest_revenue_share。比例存 0–1 的 numeric（6 位小數），分母為 0 時為 NULL。Duplicate Rows 即 `rejected_duplicate_record`（重複列一律拒絕），不另存一欄。
+  - **Input Rows = 銷售 + 取消 + 拒絕**：input_rows 取 raw 的列數，其他取 marts 的實際列數，所以等式能抓到「列在進 mart 時掉了或重複了」；由 singular test `assert_run_summary_rows_add_up` 把關（失敗 → 該次 Run 記為 FAILED）。
+  - 報表指令：`uv run python -m retail_platform.report [--output docs/run-summary.md]`，匯出最新一筆 SUCCESS 的 Run Summary 與 headline KPI（Gross／Cancelled／Net Revenue、Orders、AOV、Units Sold、Unique Customers、資料期間）。KPI 目前直接查 fact_sales／fact_cancellations；KPI marts（Ticket 10）完成後改讀 mart，算法只留在 dbt。
 
 ### Airflow（ADR 0005）
 
