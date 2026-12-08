@@ -1,0 +1,113 @@
+version: 2
+
+# Ticket 12：商品與取消分析 marts。
+
+models:
+  - name: mart_product_abc
+    description: >
+      商品組合分析（ABC／Pareto），粒度為一個有銷售的商品一列。
+      商品依 Gross Revenue 由高到低排序（同額依 stock_code），累積占比含自己；
+      門檻含等號：累積占比 ≤ abc_class_a_max_share（預設 0.80）為 A，
+      ≤ abc_class_b_max_share（預設 0.95）為 B，其餘為 C。門檻是 dbt 變數。
+    columns:
+      - name: product_key
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_key
+      - name: stock_code
+        data_tests:
+          - unique
+          - not_null
+      - name: gross_revenue
+        description: 這個商品的 SUM(fact_sales.sales_amount)，不扣取消
+        data_tests:
+          - not_null
+      - name: revenue_rank
+        description: 依 Gross Revenue 由高到低的名次（1 起算，同額依 stock_code，不會並列）
+        data_tests:
+          - unique
+          - not_null
+      - name: revenue_share
+        description: 這個商品自己占全部 Gross Revenue 的比例（0–1）
+      - name: cumulative_revenue_share
+        description: 到這個商品為止（含自己）的累積營收占比（0–1），最後一名為 1
+        data_tests:
+          - not_null
+      - name: abc_class
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["A", "B", "C"]
+
+unit_tests:
+  # 名稱會成為暫存表名，Postgres 限制 63 個字元以內
+  - name: abc_class_thresholds_include_the_boundary
+    description: >
+      總額 1000：累積占比 0.50、0.80、0.90、0.95、1.00。剛好落在門檻上的商品（0.80、0.95）
+      屬於較高的等級（門檻含等號）；剛過門檻的（0.90）落到下一級。
+      10004 與 10005 同額 50：依 stock_code 排序，10004 先累加，所以兩者分屬 B、C。
+    model: mart_product_abc
+    given:
+      - input: ref('fact_sales')
+        rows:
+          # 同一商品的多列明細先加總：300 + 200 = 500
+          - {raw_row_id: "f.csv:1", invoice_no: "1", product_key: "k1", quantity: 30, sales_amount: 300}
+          - {raw_row_id: "f.csv:2", invoice_no: "2", product_key: "k1", quantity: 20, sales_amount: 200}
+          - {raw_row_id: "f.csv:3", invoice_no: "1", product_key: "k2", quantity: 3, sales_amount: 300}
+          - {raw_row_id: "f.csv:4", invoice_no: "1", product_key: "k3", quantity: 1, sales_amount: 100}
+          # 刻意讓 10005 的列先出現：先後由 stock_code 決定，不是由資料順序決定
+          - {raw_row_id: "f.csv:5", invoice_no: "3", product_key: "k5", quantity: 5, sales_amount: 50}
+          - {raw_row_id: "f.csv:6", invoice_no: "3", product_key: "k4", quantity: 5, sales_amount: 50}
+      - input: ref('dim_product')
+        rows:
+          - {product_key: "k1", stock_code: "10001"}
+          - {product_key: "k2", stock_code: "10002"}
+          - {product_key: "k3", stock_code: "10003"}
+          - {product_key: "k4", stock_code: "10004"}
+          - {product_key: "k5", stock_code: "10005"}
+          # 只有取消、沒有銷售的商品不在 ABC 裡
+          - {product_key: "k6", stock_code: "10006"}
+    expect:
+      # 占比是 numeric 除法的完整精度（Postgres 給 20 位小數），unit test 以文字比對，
+      # 所以要寫滿。不四捨五入是刻意的：四捨五入後 0.80004 會顯示成 0.8000，卻被分到 B
+      rows:
+        - {stock_code: "10001", gross_revenue: 500, revenue_rank: 1, cumulative_revenue_share: "0.50000000000000000000", abc_class: "A"}
+        - {stock_code: "10002", gross_revenue: 300, revenue_rank: 2, cumulative_revenue_share: "0.80000000000000000000", abc_class: "A"}
+        - {stock_code: "10003", gross_revenue: 100, revenue_rank: 3, cumulative_revenue_share: "0.90000000000000000000", abc_class: "B"}
+        - {stock_code: "10004", gross_revenue: 50, revenue_rank: 4, cumulative_revenue_share: "0.95000000000000000000", abc_class: "B"}
+        - {stock_code: "10005", gross_revenue: 50, revenue_rank: 5, cumulative_revenue_share: "1.00000000000000000000", abc_class: "C"}
+
+  - name: abc_class_thresholds_follow_dbt_vars
+    description: >
+      同樣的資料，把門檻改成 0.40、0.90：只改 dbt 變數，分級就跟著變。
+      第一名自己就占 0.50，已超過 A 的門檻，所以它是 B（依累積占比切線的必然結果）；
+      剛好 0.90 的 10003 仍含等號，屬於 B。
+    model: mart_product_abc
+    overrides:
+      vars:
+        abc_class_a_max_share: 0.40
+        abc_class_b_max_share: 0.90
+    given:
+      - input: ref('fact_sales')
+        rows:
+          - {raw_row_id: "f.csv:1", invoice_no: "1", product_key: "k1", quantity: 50, sales_amount: 500}
+          - {raw_row_id: "f.csv:3", invoice_no: "1", product_key: "k2", quantity: 3, sales_amount: 300}
+          - {raw_row_id: "f.csv:4", invoice_no: "1", product_key: "k3", quantity: 1, sales_amount: 100}
+          - {raw_row_id: "f.csv:5", invoice_no: "3", product_key: "k4", quantity: 10, sales_amount: 100}
+      - input: ref('dim_product')
+        rows:
+          - {product_key: "k1", stock_code: "10001"}
+          - {product_key: "k2", stock_code: "10002"}
+          - {product_key: "k3", stock_code: "10003"}
+          - {product_key: "k4", stock_code: "10004"}
+    expect:
+      rows:
+        - {stock_code: "10001", abc_class: "B"}
+        - {stock_code: "10002", abc_class: "B"}
+        - {stock_code: "10003", abc_class: "B"}
+        - {stock_code: "10004", abc_class: "C"}

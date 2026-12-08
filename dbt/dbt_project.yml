@@ -26,6 +26,15 @@ models:
       +schema: marts
       +materialized: table
 
+vars:
+  # Ticket 12: ABC classification thresholds on cumulative Gross Revenue share (inclusive):
+  # share <= a -> A, share <= b -> B, else C. Change here, or per run with --vars.
+  abc_class_a_max_share: 0.80
+  abc_class_b_max_share: 0.95
+  # Ticket 12: cancellations in the first N months of data are flagged in
+  # mart_cancellation_analysis; their original orders may predate the dataset (ADR 0004).
+  cancellation_warmup_months: 3
+
 # Seeds are rule tables (reference input), so they live next to staging
 seeds:
   retail_platform:
