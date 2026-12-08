@@ -44,6 +44,63 @@ models:
               arguments:
                 values: ["A", "B", "C"]
 
+  - name: mart_cancellation_analysis
+    description: >
+      取消分析，粒度為一筆取消明細一列（與 fact_cancellations 一對一），依原訂單日期重述。
+      只用於分析，不用於營運 KPI：Cancelled Revenue／Net Revenue 一律依取消發生日，用 fact_cancellations（ADR 0004）。
+      原訂單由 best-effort 規則猜出；original_*、days_to_cancel 只有 MATCHED 才有值，
+      天數的平均／中位數只能用 MATCHED 計算。UNMATCHED 占比 = match_status = 'UNMATCHED' 的列數（或金額）÷ 全部，
+      報告天數分布時必須一併揭露。is_in_warmup_period 標示資料前幾個月的取消（UNMATCHED 偏高的原因是資料起始日）。
+    columns:
+      - name: raw_row_id
+        description: 取消明細的 raw_row_id（= fact_cancellations.raw_row_id）
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fact_cancellations')
+                field: raw_row_id
+      - name: cancel_date_key
+        description: 取消發生日（營運 KPI 用的歸屬日）
+        data_tests:
+          - not_null
+      - name: match_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MATCHED", "UNMATCHED"]
+      - name: original_date_key
+        description: 原訂單日（重述用的歸屬日）；UNMATCHED 為 NULL
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: original_order_date
+        description: 原訂單日期；UNMATCHED 為 NULL
+      - name: days_to_cancel
+        description: 原訂單日到取消日的日曆天數，同日為 0；只有 MATCHED 有值
+      - name: days_to_cancel_bucket
+        description: 天數分組：0 天（同日）、1 天、2–7 天、8–30 天、31–90 天、91 天以上；UNMATCHED 自成一組
+        data_tests:
+          - not_null
+      - name: days_to_cancel_bucket_order
+        description: 分組的排序（1–6，UNMATCHED 為 99），圖表依此排序
+        data_tests:
+          - not_null
+      - name: country
+        description: 取消明細上的國家（不是 dim_customer 的最新國家），訪客取消也有
+      - name: cancelled_amount
+        description: 正數，同 fact_cancellations.cancelled_amount
+        data_tests:
+          - not_null
+      - name: is_in_warmup_period
+        description: 取消日落在資料前 cancellation_warmup_months 個月（dbt 變數，預設 3）內
+        data_tests:
+          - not_null
+
 unit_tests:
   # 名稱會成為暫存表名，Postgres 限制 63 個字元以內
   - name: abc_class_thresholds_include_the_boundary
@@ -111,3 +168,85 @@ unit_tests:
         - {stock_code: "10002", abc_class: "B"}
         - {stock_code: "10003", abc_class: "B"}
         - {stock_code: "10004", abc_class: "C"}
+
+  - name: cancellation_days_buckets_split_at_documented_days
+    description: >
+      天數分組的邊界：0（同日）、1、2–7、8–30、31–90、91 以上，邊界值屬於較短的那組。
+      UNMATCHED 沒有 days_to_cancel，自成一組（排序 99），分布圖上看得到它的占比。
+    model: mart_cancellation_analysis
+    given:
+      - input: ref('fact_cancellations')
+        rows:
+          - {raw_row_id: "c:0", date_key: 20100301, product_key: "k1", match_status: "MATCHED", matched_sales_key: "s:1", days_to_cancel: 0}
+          - {raw_row_id: "c:1", date_key: 20100301, product_key: "k1", match_status: "MATCHED", matched_sales_key: "s:1", days_to_cancel: 1}
+          - {raw_row_id: "c:2", date_key: 20100301, product_key: "k1", match_status: "MATCHED", matched_sales_key: "s:1", days_to_cancel: 2}
+          - {raw_row_id: "c:7", date_key: 20100301, product_key: "k1", match_status: "MATCHED", matched_sales_key: "s:1", days_to_cancel: 7}
+          - {raw_row_id: "c:8", date_key: 20100301, product_key: "k1", match_status: "MATCHED", matched_sales_key: "s:1", days_to_cancel: 8}
+          - {raw_row_id: "c:30", date_key: 20100301, product_key: "k1", match_status: "MATCHED", matched_sales_key: "s:1", days_to_cancel: 30}
+          - {raw_row_id: "c:31", date_key: 20100301, product_key: "k1", match_status: "MATCHED", matched_sales_key: "s:1", days_to_cancel: 31}
+          - {raw_row_id: "c:90", date_key: 20100301, product_key: "k1", match_status: "MATCHED", matched_sales_key: "s:1", days_to_cancel: 90}
+          - {raw_row_id: "c:91", date_key: 20100301, product_key: "k1", match_status: "MATCHED", matched_sales_key: "s:1", days_to_cancel: 91}
+          - {raw_row_id: "c:u", date_key: 20100301, product_key: "k1", match_status: "UNMATCHED", matched_sales_key: null, days_to_cancel: null}
+      - input: ref('fact_sales')
+        rows:
+          - {raw_row_id: "s:1", invoice_no: "536365", date_key: 20091201}
+      - input: ref('dim_date')
+        rows:
+          - {date_key: 20091201, full_date: "2009-12-01"}
+          - {date_key: 20100301, full_date: "2010-03-01"}
+      - input: ref('dim_product')
+        rows:
+          - {product_key: "k1", stock_code: "22423"}
+      - input: ref('int_transactions_routed')
+        rows:
+          - {raw_row_id: "c:0", line_type: "CANCELLATION", country: "France"}
+          - {raw_row_id: "c:1", line_type: "CANCELLATION", country: "France"}
+          - {raw_row_id: "c:2", line_type: "CANCELLATION", country: "France"}
+          - {raw_row_id: "c:7", line_type: "CANCELLATION", country: "France"}
+          - {raw_row_id: "c:8", line_type: "CANCELLATION", country: "France"}
+          - {raw_row_id: "c:30", line_type: "CANCELLATION", country: "France"}
+          - {raw_row_id: "c:31", line_type: "CANCELLATION", country: "France"}
+          - {raw_row_id: "c:90", line_type: "CANCELLATION", country: "France"}
+          - {raw_row_id: "c:91", line_type: "CANCELLATION", country: "France"}
+          - {raw_row_id: "c:u", line_type: "CANCELLATION", country: "France"}
+    expect:
+      rows:
+        - {raw_row_id: "c:0", days_to_cancel_bucket: "0 天（同日）", days_to_cancel_bucket_order: 1}
+        - {raw_row_id: "c:1", days_to_cancel_bucket: "1 天", days_to_cancel_bucket_order: 2}
+        - {raw_row_id: "c:2", days_to_cancel_bucket: "2–7 天", days_to_cancel_bucket_order: 3}
+        - {raw_row_id: "c:7", days_to_cancel_bucket: "2–7 天", days_to_cancel_bucket_order: 3}
+        - {raw_row_id: "c:8", days_to_cancel_bucket: "8–30 天", days_to_cancel_bucket_order: 4}
+        - {raw_row_id: "c:30", days_to_cancel_bucket: "8–30 天", days_to_cancel_bucket_order: 4}
+        - {raw_row_id: "c:31", days_to_cancel_bucket: "31–90 天", days_to_cancel_bucket_order: 5}
+        - {raw_row_id: "c:90", days_to_cancel_bucket: "31–90 天", days_to_cancel_bucket_order: 5}
+        - {raw_row_id: "c:91", days_to_cancel_bucket: "91 天以上", days_to_cancel_bucket_order: 6}
+        - {raw_row_id: "c:u", days_to_cancel_bucket: "無法對應（UNMATCHED）", days_to_cancel_bucket_order: 99}
+
+  - name: cancellation_warmup_period_covers_first_months_of_data
+    description: >
+      資料從 2009-12-01 開始、cancellation_warmup_months = 3：2010-03-01 之前（不含）的取消
+      標成 warmup（原訂單可能早於資料集起始日，ADR 0004）。看的是取消日，不是原訂單日。
+    model: mart_cancellation_analysis
+    given:
+      - input: ref('fact_cancellations')
+        rows:
+          - {raw_row_id: "c:1", date_key: 20100228, product_key: "k1", match_status: "UNMATCHED"}
+          - {raw_row_id: "c:2", date_key: 20100301, product_key: "k1", match_status: "UNMATCHED"}
+      - input: ref('fact_sales')
+        rows: []
+      - input: ref('dim_date')
+        rows:
+          - {date_key: 20091201, full_date: "2009-12-01"}
+          - {date_key: 20100228, full_date: "2010-02-28"}
+          - {date_key: 20100301, full_date: "2010-03-01"}
+      - input: ref('dim_product')
+        rows:
+          - {product_key: "k1", stock_code: "22423"}
+      - input: ref('int_transactions_routed')
+        rows:
+          - {raw_row_id: "c:1", line_type: "CANCELLATION", country: "France"}
+          - {raw_row_id: "c:2", line_type: "CANCELLATION", country: "France"}
+    expect:
+      rows:
+        - {raw_row_id: "c:1", is_in_warmup_period: true}
+        - {raw_row_id: "c:2", is_in_warmup_period: false}

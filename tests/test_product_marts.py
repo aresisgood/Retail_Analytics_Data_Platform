@@ -50,3 +50,127 @@ def test_products_are_ranked_by_gross_revenue_and_classified_abc(warehouse, writ
         ("22423", Decimal("15.00"), Decimal("0.95"), "B"),
         ("71053", Decimal("5.00"), Decimal("1"), "C"),
     ]
+
+
+def cancellation_analysis(conn) -> list[tuple]:
+    return conn.execute(
+        "SELECT invoice_no, stock_code, country, cancel_date, match_status,"
+        " original_invoice_no, original_order_date, days_to_cancel, days_to_cancel_bucket,"
+        " cancelled_amount"
+        " FROM marts.mart_cancellation_analysis ORDER BY invoice_no"
+    ).fetchall()
+
+
+def test_cancellations_are_restated_to_the_original_order_date(warehouse, write_batch, landing):
+    write_batch(
+        DEC_01,
+        [
+            sales_row(invoice="536365", stock_code="22423", quantity="6", price="12.75"),
+            sales_row(
+                invoice="536370",
+                stock_code="85123A",
+                quantity="12",
+                price="2.55",
+                invoice_date="2010-12-01 10:00:00",
+                customer_id="13047",
+                country="France",
+            ),
+            # 同日取消：下單 15 分鐘後整筆取消
+            sales_row(
+                invoice="C536371",
+                stock_code="85123A",
+                quantity="-12",
+                price="2.55",
+                invoice_date="2010-12-01 10:15:00",
+                customer_id="13047",
+                country="France",
+            ),
+        ],
+    )
+    write_batch(
+        date(2010, 12, 3),
+        [
+            # 晚到取消：重述回 12/1 的原訂單 536365
+            sales_row(
+                invoice="C536900",
+                stock_code="22423",
+                quantity="-2",
+                price="12.75",
+                invoice_date="2010-12-03 09:00:00",
+            ),
+            # 找不到原訂單：沒有原訂單日，也沒有 days_to_cancel
+            sales_row(
+                invoice="C536901",
+                stock_code="71053",
+                quantity="-1",
+                price="3.39",
+                invoice_date="2010-12-03 09:10:00",
+                customer_id="12583",
+                country="Germany",
+            ),
+            # 訪客取消：沒有客戶可比對，但國家取自明細本身，仍可做國家別分析
+            sales_row(
+                invoice="C536902",
+                stock_code="22423",
+                quantity="-1",
+                price="12.75",
+                invoice_date="2010-12-03 09:20:00",
+                customer_id="",
+                country="EIRE",
+            ),
+        ],
+    )
+
+    run(landing)
+
+    dec_03 = date(2010, 12, 3)
+    assert cancellation_analysis(warehouse) == [
+        (
+            "C536371",
+            "85123A",
+            "France",
+            DEC_01,
+            "MATCHED",
+            "536370",
+            DEC_01,
+            0,
+            "0 天（同日）",
+            Decimal("30.60"),
+        ),
+        (
+            "C536900",
+            "22423",
+            "United Kingdom",
+            dec_03,
+            "MATCHED",
+            "536365",
+            DEC_01,
+            2,
+            "2–7 天",
+            Decimal("25.50"),
+        ),
+        (
+            "C536901",
+            "71053",
+            "Germany",
+            dec_03,
+            "UNMATCHED",
+            None,
+            None,
+            None,
+            "無法對應（UNMATCHED）",
+            Decimal("3.39"),
+        ),
+        (
+            "C536902",
+            "22423",
+            "EIRE",
+            dec_03,
+            "UNMATCHED",
+            None,
+            None,
+            None,
+            "無法對應（UNMATCHED）",
+            Decimal("12.75"),
+        ),
+    ]
