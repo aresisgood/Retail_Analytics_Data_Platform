@@ -92,9 +92,10 @@ def test_every_raw_row_gets_exactly_one_destination(warehouse, write_batch, land
         "MISSING_STOCK_CODE": 1,
         "NON_MERCHANDISE": 1,
     }
-    # 12 列 = 3 銷售 + 8 拒絕 + 1 取消（取消明細的 mart 在 Ticket 06）。
+    # 12 列 = 3 銷售 + 8 拒絕 + 1 取消。
     # 「每列剛好一個去向」由 dbt 的 singular test 把關，失敗時 run() 會丟 PipelineError
     assert len(fact_sales(warehouse)) == 3
+    assert len(fact_cancellations(warehouse)) == 1
     # 訪客交易照常算營收，只加標記（ADR 0006）
     assert reason_counts(warehouse, "marts.data_quality_flags") == {"MISSING_CUSTOMER": 1}
     # 手算：6 × 2.55 + 3 × 0.85 + 2 × 12.75 = 15.30 + 2.55 + 25.50
@@ -233,3 +234,121 @@ def test_month_cut_off_by_the_last_batch_is_marked_incomplete(warehouse, write_b
         "SELECT year, month, count(*), bool_and(is_complete_month)"
         " FROM marts.dim_date GROUP BY year, month ORDER BY year, month"
     ).fetchall() == [(2010, 12, 31, True), (2011, 1, 15, False)]
+
+
+def fact_cancellations(conn) -> list[tuple]:
+    return conn.execute(
+        "SELECT f.invoice_no, p.stock_code, d.full_date, f.cancelled_quantity,"
+        " f.cancelled_amount, f.is_guest"
+        " FROM marts.fact_cancellations f"
+        " JOIN marts.dim_product p USING (product_key)"
+        " JOIN marts.dim_date d USING (date_key)"
+        " ORDER BY f.invoice_no"
+    ).fetchall()
+
+
+def test_cancellation_lines_reach_fact_cancellations_on_the_cancel_date(
+    warehouse, write_batch, landing
+):
+    write_batch(
+        DEC_01, [sales_row(invoice="536365", stock_code="22423", quantity="6", price="12.75")]
+    )
+    write_batch(
+        DEC_02,
+        [
+            sales_row(
+                invoice="C536600",
+                stock_code="22423",
+                quantity="-2",
+                price="12.75",
+                invoice_date="2010-12-02 10:00:00",
+            ),
+            # 訪客的取消也照常收進來（ADR 0006）
+            sales_row(
+                invoice="C536601",
+                stock_code="22423",
+                quantity="-1",
+                price="12.75",
+                invoice_date="2010-12-02 11:00:00",
+                customer_id="",
+            ),
+        ],
+    )
+
+    run(landing)
+
+    # 取消金額是正數，歸屬「取消發生日」而不是原訂單日（ADR 0004）
+    assert fact_cancellations(warehouse) == [
+        ("C536600", "22423", DEC_02, 2, Decimal("25.50"), False),
+        ("C536601", "22423", DEC_02, 1, Decimal("12.75"), True),
+    ]
+    # 取消不沖銷原訂單日的營收：Gross Revenue 不變（6 × 12.75）
+    assert gross_revenue(warehouse) == Decimal("76.50")
+
+
+def test_cancellations_are_matched_to_their_original_sales_line(warehouse, write_batch, landing):
+    write_batch(
+        DEC_01,
+        [
+            sales_row(invoice="536365", stock_code="22423", quantity="6", customer_id="17850"),
+            sales_row(
+                invoice="536370",
+                stock_code="85123A",
+                quantity="12",
+                invoice_date="2010-12-01 10:00:00",
+                customer_id="13047",
+            ),
+            # 同日取消：下單 15 分鐘後整筆取消（真實資料的大單取消就是這樣）
+            sales_row(
+                invoice="C536371",
+                stock_code="85123A",
+                quantity="-12",
+                invoice_date="2010-12-01 10:15:00",
+                customer_id="13047",
+            ),
+        ],
+    )
+    write_batch(
+        date(2010, 12, 3),
+        [
+            # 晚到取消：兩天後的批次檔才出現，對到 12/1 的 536365
+            sales_row(
+                invoice="C536900",
+                stock_code="22423",
+                quantity="-2",
+                invoice_date="2010-12-03 09:00:00",
+                customer_id="17850",
+            ),
+            # 原訂單早於資料起始日：找不到
+            sales_row(
+                invoice="C536901",
+                stock_code="71053",
+                quantity="-1",
+                invoice_date="2010-12-03 09:10:00",
+                customer_id="12583",
+            ),
+            # 訪客取消：沒有客戶可比對
+            sales_row(
+                invoice="C536902",
+                stock_code="22423",
+                quantity="-1",
+                invoice_date="2010-12-03 09:20:00",
+                customer_id="",
+            ),
+        ],
+    )
+
+    run(landing)
+
+    # matched_sales_key 是 fact_sales 的 raw_row_id，可以直接 join 回原訂單
+    assert warehouse.execute(
+        "SELECT c.invoice_no, c.match_status, s.invoice_no, c.days_to_cancel"
+        " FROM marts.fact_cancellations c"
+        " LEFT JOIN marts.fact_sales s ON s.raw_row_id = c.matched_sales_key"
+        " ORDER BY c.invoice_no"
+    ).fetchall() == [
+        ("C536371", "MATCHED", "536370", 0),
+        ("C536900", "MATCHED", "536365", 2),
+        ("C536901", "UNMATCHED", None, None),
+        ("C536902", "UNMATCHED", None, None),
+    ]

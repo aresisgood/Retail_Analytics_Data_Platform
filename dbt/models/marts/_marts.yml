@@ -46,6 +46,68 @@ models:
         data_tests:
           - not_null
 
+  - name: fact_cancellations
+    description: >
+      取消明細（Cancellation Line），粒度為一列取消明細，依取消發生日歸屬期間（ADR 0004）。
+      數量與金額存正數。取消對應的規則在 int_cancellations_matched。
+      incremental 在 Ticket 07 加上。
+    columns:
+      - name: raw_row_id
+        data_tests:
+          - unique
+          - not_null
+      - name: customer_key
+        description: 指向 dim_customer；訪客取消指向 Unknown 成員
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_customer')
+                field: customer_key
+      - name: product_key
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_product')
+                field: product_key
+      - name: date_key
+        description: 取消發生日（不是原訂單日）
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('dim_date')
+                field: date_key
+      - name: cancelled_quantity
+        description: 取消數量，正數（來源為負數）
+        data_tests:
+          - not_null
+      - name: cancelled_amount
+        description: cancelled_quantity × unit_price，正數。Cancelled Revenue = SUM(cancelled_amount)
+        data_tests:
+          - not_null
+      - name: is_guest
+        data_tests:
+          - not_null
+      - name: match_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MATCHED", "UNMATCHED"]
+      - name: matched_sales_key
+        description: >
+          對應到的原訂單銷售明細的 raw_row_id（即 fact_sales.raw_row_id）。
+          重建或 incremental 都不會改變，所以可以安全地 join 回 fact_sales。UNMATCHED 為 NULL
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('fact_sales')
+                field: raw_row_id
+      - name: days_to_cancel
+        description: 原訂單日到取消日的日曆天數，同日取消為 0；UNMATCHED 為 NULL
+
   - name: dim_customer
     description: >
       客戶維度（Type 1），粒度為一位客戶一列，另有一列 Unknown 成員代表所有訪客交易

@@ -30,6 +30,22 @@ models:
                   - INVALID_QUANTITY
                   - INVALID_PRICE
 
+  - name: int_cancellations_matched
+    description: >
+      取消對應（ADR 0004）：每一筆取消明細一列，附上最可能被取消的那筆銷售明細
+      （matched_sales_key = 該銷售明細的 raw_row_id）與 days_to_cancel。規則見 SQL 開頭註解。
+    columns:
+      - name: raw_row_id
+        data_tests:
+          - unique
+          - not_null
+      - name: match_status
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["MATCHED", "UNMATCHED"]
+
 unit_tests:
   # 名稱會成為暫存表名，Postgres 限制 63 個字元以內
   - name: routing_takes_first_matching_reason_code
@@ -113,3 +129,48 @@ unit_tests:
         - {raw_row_id: "f.csv:6", line_type: "REJECTED", reason_code: "INVALID_QUANTITY", is_missing_customer: false}
         - {raw_row_id: "f.csv:7", line_type: "REJECTED", reason_code: "INVALID_PRICE", is_missing_customer: false}
         - {raw_row_id: "f.csv:8", line_type: "REJECTED", reason_code: "INVALID_QUANTITY", is_missing_customer: false}
+
+  - name: cancellation_matches_most_recent_eligible_sale
+    description: >
+      取消對應（ADR 0004）：同一客戶、同一商品、時間不晚於取消、數量 ≥ 取消數量的銷售明細中，
+      取最近的一筆；時間相同時取較晚載入的那列（檔名、列序較大）。
+      訪客取消、或找不到原訂單（例如早於資料起始日）的為 UNMATCHED。
+      days_to_cancel 以日曆天計算：同日取消為 0。
+    model: int_cancellations_matched
+    given:
+      - input: ref('int_transactions_routed')
+        rows:
+          # 候選銷售（客戶 17850、商品 22423）
+          - {raw_row_id: "a.csv:1", source_file: "a.csv", row_number: 1, line_type: "SALE", customer_id: "17850", stock_code: "22423", quantity: 6, invoice_date: "2010-12-01 09:00:00"}
+          # 同一時間的兩筆：取載入順序較晚的 b.csv:3
+          - {raw_row_id: "b.csv:2", source_file: "b.csv", row_number: 2, line_type: "SALE", customer_id: "17850", stock_code: "22423", quantity: 3, invoice_date: "2010-12-03 09:00:00"}
+          - {raw_row_id: "b.csv:3", source_file: "b.csv", row_number: 3, line_type: "SALE", customer_id: "17850", stock_code: "22423", quantity: 4, invoice_date: "2010-12-03 09:00:00"}
+          # 更近但數量不夠（1 < 2）
+          - {raw_row_id: "c.csv:1", source_file: "c.csv", row_number: 1, line_type: "SALE", customer_id: "17850", stock_code: "22423", quantity: 1, invoice_date: "2010-12-04 09:00:00"}
+          # 別的客戶、被拒絕的列、訪客的銷售：都不能當原訂單
+          - {raw_row_id: "c.csv:2", source_file: "c.csv", row_number: 2, line_type: "SALE", customer_id: "12583", stock_code: "22423", quantity: 10, invoice_date: "2010-12-04 09:00:00"}
+          - {raw_row_id: "c.csv:3", source_file: "c.csv", row_number: 3, line_type: "REJECTED", customer_id: "17850", stock_code: "22423", quantity: 10, invoice_date: "2010-12-04 09:00:00"}
+          - {raw_row_id: "c.csv:4", source_file: "c.csv", row_number: 4, line_type: "SALE", customer_id: null, stock_code: "22423", quantity: 10, invoice_date: "2010-12-04 09:00:00"}
+          # 另一個商品 85123A，深夜下單
+          - {raw_row_id: "c.csv:5", source_file: "c.csv", row_number: 5, line_type: "SALE", customer_id: "17850", stock_code: "85123A", quantity: 10, invoice_date: "2010-12-04 23:50:00"}
+          # 12/5 11:00 的大單：10:00 的取消不能對到它（還沒發生），12:00 的取消可以
+          - {raw_row_id: "d.csv:1", source_file: "d.csv", row_number: 1, line_type: "SALE", customer_id: "17850", stock_code: "22423", quantity: 10, invoice_date: "2010-12-05 11:00:00"}
+
+          # 取消明細
+          # 晚到取消：對到 b.csv:3，12/3 → 12/5 為 2 天
+          - {raw_row_id: "e.csv:1", source_file: "e.csv", row_number: 1, line_type: "CANCELLATION", customer_id: "17850", stock_code: "22423", quantity: -2, invoice_date: "2010-12-05 10:00:00"}
+          # 只隔 20 分鐘，但跨過午夜，日曆天算 1 天
+          - {raw_row_id: "e.csv:2", source_file: "e.csv", row_number: 2, line_type: "CANCELLATION", customer_id: "17850", stock_code: "85123A", quantity: -10, invoice_date: "2010-12-05 00:10:00"}
+          # 同日取消：下單一小時後整筆取消
+          - {raw_row_id: "e.csv:3", source_file: "e.csv", row_number: 3, line_type: "CANCELLATION", customer_id: "17850", stock_code: "22423", quantity: -10, invoice_date: "2010-12-05 12:00:00"}
+          # 訪客取消：沒有客戶可比對（即使有訪客的銷售）
+          - {raw_row_id: "e.csv:4", source_file: "e.csv", row_number: 4, line_type: "CANCELLATION", customer_id: null, stock_code: "22423", quantity: -1, invoice_date: "2010-12-05 10:00:00"}
+          # 原訂單早於資料起始日
+          - {raw_row_id: "e.csv:5", source_file: "e.csv", row_number: 5, line_type: "CANCELLATION", customer_id: "17850", stock_code: "22423", quantity: -1, invoice_date: "2010-11-30 10:00:00"}
+    expect:
+      rows:
+        - {raw_row_id: "e.csv:1", match_status: "MATCHED", matched_sales_key: "b.csv:3", days_to_cancel: 2}
+        - {raw_row_id: "e.csv:2", match_status: "MATCHED", matched_sales_key: "c.csv:5", days_to_cancel: 1}
+        - {raw_row_id: "e.csv:3", match_status: "MATCHED", matched_sales_key: "d.csv:1", days_to_cancel: 0}
+        - {raw_row_id: "e.csv:4", match_status: "UNMATCHED", matched_sales_key: null, days_to_cancel: null}
+        - {raw_row_id: "e.csv:5", match_status: "UNMATCHED", matched_sales_key: null, days_to_cancel: null}

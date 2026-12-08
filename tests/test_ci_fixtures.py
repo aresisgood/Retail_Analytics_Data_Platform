@@ -6,7 +6,8 @@ data tests 永遠會過，CI 綠燈就失去意義。這個測試確保：
 
 1. 每個檔案都能被 Loader 正常載入（格式沒有寫壞）；
 2. 每一種拒絕原因碼與 MISSING_CUSTOMER 標記都至少出現一次；
-3. 有一般銷售列進入 fact_sales。
+3. 有一般銷售列進入 fact_sales；
+4. 取消明細的 MATCHED 與 UNMATCHED 都至少出現一次（同日取消、晚到取消、找不到原訂單）。
 
 之後新增原因碼時，記得在 fixture 補一列並把它加進下面的 EXPECTED_REASON_CODES。
 """
@@ -54,3 +55,13 @@ def test_ci_fixture_files_load_and_cover_every_reason_code(warehouse):
 
     (sales,) = warehouse.execute("SELECT count(*) FROM marts.fact_sales").fetchone()
     assert sales > 0
+
+    # 兩種對應結果都要有：沒有 MATCHED 的話，matched_sales_key → fact_sales 的
+    # relationships 測試在 CI 裡永遠是空跑
+    statuses = {
+        status
+        for (status,) in warehouse.execute(
+            "SELECT DISTINCT match_status FROM marts.fact_cancellations"
+        ).fetchall()
+    }
+    assert statuses == {"MATCHED", "UNMATCHED"}
