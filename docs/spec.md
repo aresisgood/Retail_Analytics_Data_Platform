@@ -177,8 +177,9 @@
    - **marts，品質與稽核**：`rejected_transactions`（raw_row_id、invoice_no、stock_code、reason_code、reason_message、source_file、created_at）、`data_quality_flags`、`audit.pipeline_run_summary`
    - **marts，分析**：
      - `mart_kpi_monthly`：Gross、Cancelled、Net Revenue、訂單數、已識別客戶數、AOV、Units Sold、MoM，並標示不完整期間
-     - `mart_customer_rfm`：RFM 分數與分群
-     - `mart_cohort_retention`：cohort_month、months_since_first、customers、retention_rate
+     - `mart_customer_rfm`：RFM 分數與分群（Ticket 11）。一位已識別客戶一列：customer_key、customer_id、reference_date、last_purchase_date、recency_days、frequency、net_revenue、r_score、f_score、m_score、rfm_cell、segment
+     - `mart_cohort_retention`：cohort_month、months_since_first、customers、retention_rate（Ticket 11）；另有 activity_month、cohort_size、is_complete_month。沒有人回來的月份也有一列（0%）
+     - `mart_repeat_purchase`：各首購月份的 new_customers、repeat_customers、repeat_purchase_rate（Ticket 11）。全體回購率 = SUM(repeat_customers) ÷ SUM(new_customers)
      - `mart_product_abc`：商品累積占比與 ABC 等級
      - `mart_cancellation_analysis`：依原訂單日期重述，只用於分析
      - `mart_time_patterns`：月、週、星期、時段
@@ -202,7 +203,15 @@
 | Repeat Purchase Rate | 訂單數 ≥ 2 的客戶 ÷ 已識別客戶數 | 僅已識別客戶 |
 
 - RFM：Recency 為參考日減去最後購買日，Frequency 為不同訂單數，Monetary 為客戶的 Net Revenue。三項各以五分位給 1–5 分，再依 seed 規則對應到五個分群。門檻依資料分布決定，不手寫固定數值。
+  - Ticket 11 的實作決定（Proposed，待作者確認）：
+    - 母體：有購買過的已識別客戶。訪客與「只有取消、沒有購買」的客戶不算（後者沒有最後購買日）
+    - 參考日（dbt 變數 `rfm_reference_date`）之後的銷售與取消一律不算：設定較早的日期，等於站在那一天重算 RFM
+    - 五分位用 `percent_rank() × 5` 無條件捨去 + 1（封頂 5），不用 `ntile(5)`：同樣的值一定同分、每次執行結果相同。代價是值大量重複時某些分數可能沒有人
+    - Net Revenue ≤ 0 的客戶 M 一律為 1，且不參與其他客戶的 M 排名
+    - 分群規則（seed `rfm_segment_rules`，符合多條時取 priority 最小者）：R、F、M 都 ≥ 4 → VIP；R ≥ 3 且 F ≥ 3 → Loyal；R ≥ 3、F ≤ 2 → Potential；R ≤ 2、F ≥ 3 → At Risk；R ≤ 2、F ≤ 2 → Lost。主要看 R × F 四象限，M 只用來從常客中挑出 VIP。全部 125 種組合都必須有規則涵蓋（singular test 把關）
 - Cohort：以首購月份分群，計算第 0 至第 N 個月的留存率。
+  - 首購日取 dim_customer.first_purchase_date；某月只要有下單就算留存（一個月買幾次都算一人、不要求連續）；只算已識別客戶
+- 回購率（Ticket 11）：依首購月份分組，回購客 = 整個資料期間有兩張以上訂單的已識別客戶。越晚首購的 cohort 觀察期越短，回購率天生偏低
 - ABC：商品依 Gross Revenue 由高到低排序並計算累積占比，再依 dbt 變數的門檻分級。
 
 ### 商業問題（DA 主軸）

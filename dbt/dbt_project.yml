@@ -26,6 +26,13 @@ models:
       +schema: marts
       +materialized: table
 
+vars:
+  # Ticket 11 (customer marts): RFM reference date, 'YYYY-MM-DD'.
+  # null = the day after the last data date. Events on or after it are ignored, so an
+  # earlier date re-scores customers as of that day:
+  #   dbt build --vars '{rfm_reference_date: "2011-09-01"}'
+  rfm_reference_date: null
+
 # Seeds are rule tables (reference input), so they live next to staging
 seeds:
   retail_platform:
