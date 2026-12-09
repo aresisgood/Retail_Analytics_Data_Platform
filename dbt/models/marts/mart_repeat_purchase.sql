@@ -29,12 +29,15 @@ identified_customers as (
 
     select
         dim_customer.customer_key,
-        cast({{ dbt.date_trunc('month', 'dim_customer.first_purchase_date') }} as date) as cohort_month,
+        -- 月份取 dim_date.month_start（月份的算法只寫在 dim_date，與 mart_cohort_retention 相同）
+        first_purchase_dates.month_start as cohort_month,
         customer_orders.orders >= 2 as is_repeat_customer
     from {{ ref('dim_customer') }} as dim_customer
     inner join customer_orders
         on dim_customer.customer_key = customer_orders.customer_key
-    where dim_customer.first_purchase_date is not null
+    -- inner join：沒有首購日（只有取消）的客戶對不到日期，自然被排除
+    inner join {{ ref('dim_date') }} as first_purchase_dates
+        on dim_customer.first_purchase_date = first_purchase_dates.full_date
 
 )
 

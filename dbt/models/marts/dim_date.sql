@@ -62,6 +62,8 @@ select
     cast(extract(quarter from full_date) as integer) as quarter,
     cast(extract(month from full_date) as integer) as month,
     to_char(full_date, 'FMMonth') as month_name,
+    -- 月份的第一天（例如 2010-12-01）：月度 marts 以它當「月份」，月份的算法只寫在這裡
+    month_start,
     -- ISO 週：週一開始；年初幾天可能屬於前一年的最後一週
     cast(extract(week from full_date) as integer) as iso_week,
     cast(extract(day from full_date) as integer) as day,

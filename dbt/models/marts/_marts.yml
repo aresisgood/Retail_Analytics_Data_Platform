@@ -170,6 +170,12 @@ models:
         data_tests:
           - unique
           - not_null
+      - name: month_start
+        description: >
+          這一天所屬月份的第一天（例如 2010-12-01）。月度 marts（KPI、Cohort、回購率）都用它當月份，
+          不各自 date_trunc
+        data_tests:
+          - not_null
       - name: is_complete_month
         data_tests:
           - not_null
@@ -339,9 +345,9 @@ unit_tests:
           - {raw_row_id: "f.csv:3", line_type: "REJECTED", invoice_date: null}
     expect:
       rows:
-        - {date_key: 20111129, full_date: "2011-11-29", year: 2011, quarter: 4, month: 11, month_name: "November", iso_week: 48, day: 29, day_of_week: 2, is_weekend: false, is_complete_month: false}
-        - {date_key: 20111130, full_date: "2011-11-30", year: 2011, quarter: 4, month: 11, month_name: "November", iso_week: 48, day: 30, day_of_week: 3, is_weekend: false, is_complete_month: false}
-        - {date_key: 20111201, full_date: "2011-12-01", year: 2011, quarter: 4, month: 12, month_name: "December", iso_week: 48, day: 1, day_of_week: 4, is_weekend: false, is_complete_month: false}
-        - {date_key: 20111202, full_date: "2011-12-02", year: 2011, quarter: 4, month: 12, month_name: "December", iso_week: 48, day: 2, day_of_week: 5, is_weekend: false, is_complete_month: false}
-        - {date_key: 20111203, full_date: "2011-12-03", year: 2011, quarter: 4, month: 12, month_name: "December", iso_week: 48, day: 3, day_of_week: 6, is_weekend: true, is_complete_month: false}
-        - {date_key: 20111204, full_date: "2011-12-04", year: 2011, quarter: 4, month: 12, month_name: "December", iso_week: 48, day: 4, day_of_week: 7, is_weekend: true, is_complete_month: false}
+        - {date_key: 20111129, full_date: "2011-11-29", year: 2011, quarter: 4, month: 11, month_name: "November", month_start: "2011-11-01", iso_week: 48, day: 29, day_of_week: 2, is_weekend: false, is_complete_month: false}
+        - {date_key: 20111130, full_date: "2011-11-30", year: 2011, quarter: 4, month: 11, month_name: "November", month_start: "2011-11-01", iso_week: 48, day: 30, day_of_week: 3, is_weekend: false, is_complete_month: false}
+        - {date_key: 20111201, full_date: "2011-12-01", year: 2011, quarter: 4, month: 12, month_name: "December", month_start: "2011-12-01", iso_week: 48, day: 1, day_of_week: 4, is_weekend: false, is_complete_month: false}
+        - {date_key: 20111202, full_date: "2011-12-02", year: 2011, quarter: 4, month: 12, month_name: "December", month_start: "2011-12-01", iso_week: 48, day: 2, day_of_week: 5, is_weekend: false, is_complete_month: false}
+        - {date_key: 20111203, full_date: "2011-12-03", year: 2011, quarter: 4, month: 12, month_name: "December", month_start: "2011-12-01", iso_week: 48, day: 3, day_of_week: 6, is_weekend: true, is_complete_month: false}
+        - {date_key: 20111204, full_date: "2011-12-04", year: 2011, quarter: 4, month: 12, month_name: "December", month_start: "2011-12-01", iso_week: 48, day: 4, day_of_week: 7, is_weekend: true, is_complete_month: false}

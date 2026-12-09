@@ -167,7 +167,7 @@
      6. 單價 ≤ 0 或無法解析，拒絕為 `INVALID_PRICE`。取消明細也適用（Ticket 04 新增，作者已確認），因為沒有合法單價就算不出取消金額；真實資料中沒有這種取消明細
      7. 前面都通過、但缺少 Customer ID 的明細（銷售與取消皆是）照常保留，另外標記 `MISSING_CUSTOMER`（ADR 0006）
    - **marts，核心模型**：
-     - `dim_date`：以 date spine 產生，含 year、quarter、month、month_name、iso_week、day、day_of_week、is_weekend，並標示 `is_complete_month`
+     - `dim_date`：以 date spine 產生，含 year、quarter、month、month_name、month_start（月份第一天，月度 marts 一律用它當月份）、iso_week、day、day_of_week、is_weekend，並標示 `is_complete_month`
        - 範圍為資料第一天到最後一天（所有日期可解析的原始列，含被拒絕列），沒有交易的日子也有一列；date_key 為整數 YYYYMMDD
        - day_of_week 採 ISO（1 = 週一 … 7 = 週日）；`is_complete_month` = 該月第一天與最後一天都在資料範圍內（真實資料只有 2011-12 不完整）
      - `dim_customer`：Type 1，含 customer_id、country（取最新）、first_purchase_date、last_purchase_date，另有一筆 Unknown 成員

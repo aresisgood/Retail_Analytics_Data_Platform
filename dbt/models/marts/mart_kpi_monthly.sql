@@ -19,7 +19,7 @@ with dates as (
 
     select
         date_key,
-        cast({{ dbt.date_trunc('month', 'full_date') }} as date) as month_start,
+        month_start,
         is_complete_month
     from {{ ref('dim_date') }}
 
@@ -30,6 +30,7 @@ months as (
     select
         month_start,
         -- 同一個月的每一天 is_complete_month 都相同，bool_and 只是把它收成一列
+        -- （mart_cohort_retention 用同一種寫法）
         bool_and(is_complete_month) as is_complete_month
     from dates
     group by month_start

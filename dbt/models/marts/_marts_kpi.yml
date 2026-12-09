@@ -226,12 +226,12 @@ unit_tests:
       - input: ref('dim_date')
         rows:
           # 每個月給一天就夠：mart 只用 dim_date 決定「有哪些月份」與「是否完整」
-          - {date_key: 20101120, full_date: "2010-11-20", is_complete_month: false}
-          - {date_key: 20101201, full_date: "2010-12-01", is_complete_month: true}
-          - {date_key: 20110101, full_date: "2011-01-01", is_complete_month: true}
-          - {date_key: 20110201, full_date: "2011-02-01", is_complete_month: true}
-          - {date_key: 20110301, full_date: "2011-03-01", is_complete_month: true}
-          - {date_key: 20110401, full_date: "2011-04-01", is_complete_month: false}
+          - {date_key: 20101120, full_date: "2010-11-20", month_start: "2010-11-01", is_complete_month: false}
+          - {date_key: 20101201, full_date: "2010-12-01", month_start: "2010-12-01", is_complete_month: true}
+          - {date_key: 20110101, full_date: "2011-01-01", month_start: "2011-01-01", is_complete_month: true}
+          - {date_key: 20110201, full_date: "2011-02-01", month_start: "2011-02-01", is_complete_month: true}
+          - {date_key: 20110301, full_date: "2011-03-01", month_start: "2011-03-01", is_complete_month: true}
+          - {date_key: 20110401, full_date: "2011-04-01", month_start: "2011-04-01", is_complete_month: false}
       - input: ref('fact_sales')
         rows:
           - {date_key: 20101120, invoice_no: "1", customer_key: "a", quantity: 1, sales_amount: "100.00", is_guest: false}

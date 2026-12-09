@@ -314,14 +314,14 @@ unit_tests:
           - {customer_key: "-1", customer_id: null, first_purchase_date: null}
       - input: ref('dim_date')
         rows:
-          - {date_key: 20101205, full_date: "2010-12-05", is_complete_month: true}
-          - {date_key: 20101220, full_date: "2010-12-20", is_complete_month: true}
-          - {date_key: 20110110, full_date: "2011-01-10", is_complete_month: true}
-          - {date_key: 20110120, full_date: "2011-01-20", is_complete_month: true}
-          - {date_key: 20110201, full_date: "2011-02-01", is_complete_month: true}
-          - {date_key: 20110215, full_date: "2011-02-15", is_complete_month: true}
-          - {date_key: 20110301, full_date: "2011-03-01", is_complete_month: false}
-          - {date_key: 20110302, full_date: "2011-03-02", is_complete_month: false}
+          - {date_key: 20101205, full_date: "2010-12-05", month_start: "2010-12-01", is_complete_month: true}
+          - {date_key: 20101220, full_date: "2010-12-20", month_start: "2010-12-01", is_complete_month: true}
+          - {date_key: 20110110, full_date: "2011-01-10", month_start: "2011-01-01", is_complete_month: true}
+          - {date_key: 20110120, full_date: "2011-01-20", month_start: "2011-01-01", is_complete_month: true}
+          - {date_key: 20110201, full_date: "2011-02-01", month_start: "2011-02-01", is_complete_month: true}
+          - {date_key: 20110215, full_date: "2011-02-15", month_start: "2011-02-01", is_complete_month: true}
+          - {date_key: 20110301, full_date: "2011-03-01", month_start: "2011-03-01", is_complete_month: false}
+          - {date_key: 20110302, full_date: "2011-03-02", month_start: "2011-03-01", is_complete_month: false}
     expect:
       rows:
         - {cohort_month: "2010-12-01", months_since_first: 0, activity_month: "2010-12-01", cohort_size: 2, customers: 2, retention_rate: "1.0000", is_complete_month: true}
@@ -359,6 +359,12 @@ unit_tests:
           # 只有取消、沒有購買
           - {customer_key: "kD", first_purchase_date: null}
           - {customer_key: "-1", first_purchase_date: null}
+      # 首購月份取 dim_date.month_start
+      - input: ref('dim_date')
+        rows:
+          - {full_date: "2010-12-05", month_start: "2010-12-01"}
+          - {full_date: "2010-12-20", month_start: "2010-12-01"}
+          - {full_date: "2011-01-03", month_start: "2011-01-01"}
     expect:
       rows:
         - {cohort_month: "2010-12-01", new_customers: 2, repeat_customers: 1, repeat_purchase_rate: "0.5000"}

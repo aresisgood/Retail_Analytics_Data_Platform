@@ -21,13 +21,16 @@
 -- 「更早以前就是客戶、只是資料裡第一次出現」的老客，所以它的留存明顯偏高
 -- （真實資料第 1 個月 35%，其他 cohort 約 9%–32%），不能拿來當新客表現的標竿。
 
+-- 月份一律取 dim_date.month_start（月份的算法只寫在 dim_date）
+
 with identified_customers as (
 
     select
-        customer_key,
-        cast({{ dbt.date_trunc('month', 'first_purchase_date') }} as date) as cohort_month
-    from {{ ref('dim_customer') }}
-    where first_purchase_date is not null
+        dim_customer.customer_key,
+        first_purchase_dates.month_start as cohort_month
+    from {{ ref('dim_customer') }} as dim_customer
+    inner join {{ ref('dim_date') }} as first_purchase_dates
+        on dim_customer.first_purchase_date = first_purchase_dates.full_date
 
 ),
 
@@ -43,12 +46,13 @@ cohort_sizes as (
 
 calendar_months as (
 
-    -- 同一個月的每一天 is_complete_month 都相同，一起 group by 即可
     select
-        cast({{ dbt.date_trunc('month', 'full_date') }} as date) as activity_month,
-        is_complete_month
+        month_start as activity_month,
+        -- 同一個月的每一天 is_complete_month 都相同，bool_and 只是把它收成一列
+        -- （mart_kpi_monthly 用同一種寫法）
+        bool_and(is_complete_month) as is_complete_month
     from {{ ref('dim_date') }}
-    group by 1, 2
+    group by month_start
 
 ),
 
@@ -57,7 +61,7 @@ monthly_buyers as (
     -- 每位客戶每個有下單的月份一列（distinct：一個月買幾次都只算一次）
     select distinct
         fact_sales.customer_key,
-        cast({{ dbt.date_trunc('month', 'dim_date.full_date') }} as date) as activity_month
+        dim_date.month_start as activity_month
     from {{ ref('fact_sales') }} as fact_sales
     inner join {{ ref('dim_date') }} as dim_date
         on fact_sales.date_key = dim_date.date_key
