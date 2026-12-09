@@ -1,5 +1,33 @@
-# 資料倉儲（MVP 階段只有 Postgres；Pipeline 映像與 Airflow profile 之後再加，見 docs/spec.md）
+# 資料倉儲（Postgres）＋ Pipeline 執行環境（Python + dbt）。Airflow profile 之後再加（Ticket 16，見 docs/spec.md）。
 # raw / audit 的 schema 與資料表由 Loader 自己建立，不使用 docker-entrypoint-initdb.d
+#
+# 單一指令重現（README 的 How to Run）：
+#   docker compose run --rm --build pipeline     # 下載資料集 → 每日批次檔 → Loader → dbt build → Run Summary
+#   docker compose up --build docs               # dbt docs 網站（模型、欄位說明、lineage），http://localhost:8080
+#
+# pipeline / docs 放在 profile "pipeline" 裡：平常 `docker compose up -d` 只會啟動 warehouse，
+# 不會每次都順便跑一遍完整 Pipeline。用 run / up 指名服務時，Compose 會自動啟用它的 profile。
+
+# 兩個服務共用的設定（YAML anchor）：同一個映像、同一組連線、同一個資料目錄
+x-pipeline: &pipeline
+  build: .
+  image: retail-platform-pipeline
+  profiles: ["pipeline"]
+  depends_on:
+    warehouse:
+      condition: service_healthy # 等 Postgres 的 healthcheck 通過才開始，不會連線失敗
+  environment:
+    # 容器之間用服務名稱連線：主機是 warehouse，port 是容器內的 5432（不是對應到主機的 5433）
+    PGHOST: warehouse
+    PGPORT: "5432"
+    PGUSER: ${POSTGRES_USER:-retail}
+    PGPASSWORD: ${POSTGRES_PASSWORD:-retail}
+    PGDATABASE: ${POSTGRES_DB:-retail_dw}
+  volumes:
+    # 資料集 xlsx 與每日批次檔留在主機的 data/（不進 git、不進映像）；
+    # 下載過一次之後，下次重跑直接沿用，不必重新下載
+    - ./data:/app/data
+
 services:
   warehouse:
     image: postgres:16
@@ -17,6 +45,18 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
+
+  # 單一指令重現：映像的預設指令就是 python -m retail_platform.reproduce
+  pipeline:
+    <<: *pipeline
+
+  # dbt docs：先依目前資料庫產生文件（catalog 要查資料庫），再開網站。先跑過 pipeline 才有完整欄位資訊。
+  # --host 0.0.0.0：容器內要聽所有網卡，主機才連得進來（預設只聽容器自己的 127.0.0.1）
+  docs:
+    <<: *pipeline
+    command: ["sh", "-c", "dbt docs generate && dbt docs serve --host 0.0.0.0 --port 8080 --no-browser"]
+    ports:
+      - "${DBT_DOCS_PORT:-8080}:8080"
 
 volumes:
   warehouse_data:

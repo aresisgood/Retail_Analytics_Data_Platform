@@ -111,6 +111,14 @@
 - 架構為 ELT（ADR 0001）。資料流：來源模擬器 → Landing 區 → Python Loader → raw schema → dbt（staging → intermediate → marts）→ Power BI。
 - 資料倉儲使用 PostgreSQL，schema 依層分開：`raw`、`staging`、`intermediate`、`marts`、`audit`（ADR 0002）。
 - 所有服務以 docker-compose 定義：Postgres（資料倉儲）、Pipeline 執行環境（Python + dbt）、Airflow（webserver/scheduler 與獨立的 metadata DB）。Airflow 使用獨立的 compose profile，不啟動時 Pipeline 仍可完整執行。
+  - 設計決定（Ticket 15，Proposed（待作者確認））：
+    - **單一指令**：`docker compose run --rm --build pipeline`。映像（`Dockerfile`，`python:3.12-slim` + uv 0.12.5，依 `uv.lock` 安裝執行期依賴與 `tools` group，不含 dev）的預設指令是 `python -m retail_platform.reproduce`：下載資料集（已存在就跳過）→ 來源模擬器產生每日批次檔 → Pipeline Run → 印出 Run Summary 與 headline KPI（`report.render_markdown()`）。reproduce 只負責依序呼叫既有模組，不含資料規則。
+    - **資料不進映像**：主機的 `data/` 以 bind mount 掛進 `/app/data`，`.dockerignore` 排除 `data/`、`.env`、`.git`。下載一次後重跑直接沿用。
+    - **每次都重切批次檔**：來源模擬器輸出具確定性，重切的檔案內容相同，Loader 依內容判斷而 SKIPPED；不另外判斷「landing 是否已完整」，避免中斷後留下半套檔案被當成完整。
+    - **pipeline 與 docs 放在 compose profile `pipeline`**：平常 `docker compose up -d` 只啟動 warehouse；指名服務（`run pipeline`、`up docs`）時 Compose 自動啟用 profile。Airflow 之後另用自己的 profile，並重用同一個映像 `retail-platform-pipeline`。
+    - **dbt docs**：`docker compose up --build docs` 先 `dbt docs generate`（catalog 要查資料庫）再 `dbt docs serve --host 0.0.0.0`，主機開 `http://localhost:8080`（`DBT_DOCS_PORT` 可改）。
+    - 下載指令從 `scripts/download_dataset.py` 搬進套件（`python -m retail_platform.download_dataset`），容器與本機用同一種方式呼叫。
+    - 容器以 root 執行（批次工作、沒有對外服務）；Linux 主機上 `data/` 裡新產生的檔案屬於 root，要刪除時需 sudo。
 - Python 套件管理使用 uv，Python 版本使用 3.12（同時相容 Airflow 與 dbt-postgres）。
 
 ### 模組

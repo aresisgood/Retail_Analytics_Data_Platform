@@ -1,0 +1,15 @@
+# 不送進 Docker build 的東西。Dockerfile 只 COPY 需要的檔案，這裡再擋一次：
+# 資料（授權與體積）、密碼、本機環境與暫存檔都不能進映像。
+data/
+.env
+.venv/
+.git/
+.github/
+.scratch/
+.claude/
+**/__pycache__/
+.pytest_cache/
+.ruff_cache/
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
