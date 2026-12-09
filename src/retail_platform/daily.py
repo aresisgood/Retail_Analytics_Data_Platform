@@ -39,7 +39,7 @@ class DayLoad(TypedDict):
 
 
 def find_batch_file(landing_dir: Path, day: date) -> Path | None:
-    """這一天的每日批次檔；沒有就回傳 None（資料集裡沒有交易的日子，例如週日）。"""
+    """這一天的每日批次檔；沒有就回傳 None（資料集裡沒有交易的日子，例如週六）。"""
     for path, batch_date in find_batch_files(landing_dir):
         if batch_date == day:
             return path

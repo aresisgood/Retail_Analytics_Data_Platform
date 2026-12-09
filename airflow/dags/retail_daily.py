@@ -72,7 +72,7 @@ def retail_daily():
         skip_on_exit_code=NO_BATCH_FILE_EXIT_CODE,
     )
     def detect_batch_file(batch_date: str, landing: str) -> str:
-        """當日批次檔存在就往下走；不存在（沒有交易的日子，例如週日）就跳過這一天。"""
+        """當日批次檔存在就往下走；不存在（沒有交易的日子，例如週六）就跳過這一天。"""
         import sys
         from datetime import date
         from pathlib import Path

@@ -32,7 +32,7 @@ def test_detect_finds_only_that_days_batch_file(write_batch, landing):
     write_batch(DEC_01, [sales_row()])
 
     assert daily.find_batch_file(landing, DEC_01) == landing / "retail_2010-12-01.csv"
-    # 資料集裡沒有交易的日子（例如週日）就沒有批次檔
+    # 資料集裡沒有交易的日子（例如週六）就沒有批次檔
     assert daily.find_batch_file(landing, DEC_02) is None
 
 
