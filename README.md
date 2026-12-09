@@ -2,6 +2,11 @@
 
 > 🚧 建置中。規格見 [docs/spec.md](docs/spec.md)，詞彙見 [CONTEXT.md](CONTEXT.md)，決策見 [docs/adr/](docs/adr/)。
 
+**資料數字一律看 [docs/run-summary.md](docs/run-summary.md)**：批次檔數、資料期間、Input Rows、
+各去向與原因碼的列數、取消對應比例、headline KPI 都在那裡，由 `uv run python -m retail_platform.report`
+從真實資料的 Pipeline Run 自動產生。README 不手寫任何資料統計數字（docs/spec.md「Run Summary」）；
+下方出現的時間、記憶體、磁碟大小是執行環境的實測，不是資料統計。
+
 ## How to Run
 
 主機只需要 Docker，不需要安裝 Python、uv 或 dbt：Pipeline 的執行環境（Python 3.12 + Loader + dbt）
@@ -27,7 +32,7 @@ docker compose run --rm --build pipeline
 
 1. 建立 Pipeline 映像（第一次含下載基底映像約 5 分鐘，之後沿用快取）並啟動 Postgres，等它健康檢查通過
 2. 下載 UCI Online Retail II 到 `data/source/`（已經有就跳過）
-3. 用來源模擬器切成 604 個每日批次檔，放到 `data/landing/`
+3. 用來源模擬器切成每日批次檔（一天一檔，檔案數見 [docs/run-summary.md](docs/run-summary.md)），放到 `data/landing/`
 4. Pipeline Run：Loader 載入 raw → `dbt build`（seeds、models、data tests、unit tests）→ 寫入 Run Summary
 5. 在終端機印出 Run Summary 與 headline KPI（與 `docs/run-summary.md` 同一份格式）
 
@@ -37,7 +42,7 @@ docker compose run --rm --build pipeline
 |---|---|
 | 第一次（空資料庫、含下載資料集，不含建映像） | 約 2 分鐘（124 秒） |
 | `docker compose down -v` 後從空資料庫重跑（資料集已在 `data/`） | 約 2 分鐘（117 秒） |
-| 對同一個資料庫再跑一次（604 個檔案全部 SKIPPED） | 約 1 分鐘（72 秒） |
+| 對同一個資料庫再跑一次（每個檔案都 SKIPPED） | 約 1 分鐘（72 秒） |
 
 資料集與每日批次檔留在主機的 `data/`（掛進容器，不進 git、也不進映像）。
 同一個資料庫重跑是安全的（Idempotent）：沒變的檔案會被 Loader 跳過，數字不變。
@@ -73,7 +78,7 @@ UI：<http://localhost:8081>（只對本機開放、不需登入；port 被占�
 會顯示為 skipped。點任一個 task 的 **Logs** 可以看到 Loader 與 dbt 的完整輸出與失敗原因；
 每一天（包含失敗的每一次嘗試）也都會在 `audit.pipeline_run_summary` 留下一列 Run Summary。
 
-- **Demo 建議縮短日期範圍**：預設 catchup 整份資料集（2009-12-01 ～ 2011-12-09，739 天、604 個批次檔）。
+- **Demo 建議縮短日期範圍**：預設 catchup 整份資料集（資料期間見 [docs/run-summary.md](docs/run-summary.md)，每天一個 DAG Run）。
   在 `.env` 設 `RETAIL_DAG_START=2010-12-01`、`RETAIL_DAG_END=2010-12-07` 再啟動，只重播一週。
 - **和單一指令共用同一個倉儲**：DAG 寫入的是同一個 `retail_dw`。已經用單一指令載入過的檔案會被
   Loader 判斷為 SKIPPED，數字不變；想看 Airflow 從頭重播，先 `docker compose down -v` 清空倉儲。
@@ -85,9 +90,9 @@ UI：<http://localhost:8081>（只對本機開放、不需登入；port 被占�
 |---|---|
 | 記憶體 | Airflow 各服務峰值合計約 1.6 GB：scheduler 1.1 GB（task 與 dbt 在這裡執行）、api-server 0.27 GB、dag-processor 0.17 GB、metadata DB 0.06 GB。連同倉儲，建議分配給 Docker 至少 6 GB |
 | 磁碟 | Airflow 映像約 2.3 GB（官方 slim 映像 1.1 GB + Postgres 驅動 + Loader／dbt 環境），metadata DB volume 約 50 MB |
-| 時間 | 建映像約 6 分鐘（視網路）；啟動約 26 秒；重播 2010-12-01 ～ 12-07（6 個批次檔 + 1 天 skipped）約 100 秒，有檔案的一天約 15 秒（dbt build 約 10 秒），skipped 的一天約 4 秒 |
+| 時間 | 建映像約 6 分鐘（視網路）；啟動約 26 秒；重播 2010-12-01 ～ 12-07 這一週（週六沒有批次檔，顯示 skipped）約 100 秒，有檔案的一天約 15 秒（dbt build 約 10 秒），skipped 的一天約 4 秒 |
 
-整份資料集（739 天）重播沒有實測：每天至少 15 秒、倉儲越大 dbt build 越久，估計要數小時，
+整份資料集（每天一個 DAG Run）重播沒有實測：每天至少 15 秒、倉儲越大 dbt build 越久，估計要數小時，
 所以 Demo 請用上面的短區間；要得到全部數字，用單一指令（約 2 分鐘）。
 
 **人為製造失敗**（看 retry 與失敗原因）：把某天批次檔的表頭改壞（例如第一欄 `Invoice` 改成 `InvoiceNo`），
@@ -114,7 +119,12 @@ uv run python -m retail_platform.source_simulator   # 切成每日批次檔，�
 uv run python -m retail_platform.pipeline           # Pipeline Run：Loader → dbt build
 uv run python -m retail_platform.reproduce          # 或：上面三步一次做完並印出 Run Summary
 uv run pytest                                       # 需要 warehouse 正在執行
+uv run python -m retail_platform.report             # 重新產生 docs/run-summary.md
 ```
+
+fact 的欄位改變後（例如整合審查替 fact_sales、fact_cancellations 加上 `country`），既有的資料庫要先跑一次
+`uv run python -m retail_platform.pipeline --full-refresh`；incremental 的理由與流程見
+[ADR 0003](docs/adr/0003-daily-batch-incremental-load.md)。`docker compose down -v` 後從空資料庫開始則不需要。
 
 ## Dataset
 
