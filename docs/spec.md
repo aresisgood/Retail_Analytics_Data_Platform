@@ -271,14 +271,14 @@
   - Input Rows、Accepted Sales Lines、Cancellation Lines、Rejected Rows（含各原因碼的數量）、Duplicate Rows、Missing Customer Rows
   - Cancellation MATCHED 比例、訪客交易營收占比
 - 另提供一個報表指令，把最新的 Run Summary 與 KPI 匯出成 Markdown，供 README 引用。README 不手寫任何資料統計數字。
-- 設計決定（Ticket 08，Proposed（待作者確認））：
+- 設計決定（Ticket 08，作者已確認 2026-12-09）：
   - **dbt 算、Python 寫**：統計規則寫在 dbt 模型 `marts.run_summary_metrics`（一列，與 marts 同口徑、有 lineage 與 data test）；Pipeline 在 `dbt build` 之後由 `run_summary.record()` 把那一列複製進 `audit.pipeline_run_summary`。不讓 dbt 直接寫 audit 表，因為稽核紀錄必須 append-only（同 Load Log）：dbt 的表每次 build 重建、`--full-refresh` 連 incremental 表也會清空；dbt build 失敗時 dbt 也沒機會寫入。
   - **失敗也留一列**：dbt build 失敗時寫入 status = FAILED 與 message（錯誤原因），統計欄位為 NULL（marts 可能是上一次的舊資料），然後照常丟出 PipelineError。所以每一次 Pipeline Run 嘗試恰好一列。
-  - **一列 = 一次嘗試**（整合審查統一 Ticket 08 與 Ticket 16 的說法，Proposed（待作者確認））：單一指令每呼叫一次 `pipeline.run()` 是一次嘗試；每日 DAG 的某一天，load 或 dbt build 每失敗一次（含 Airflow 的自動 retry）各是一次 FAILED 嘗試，最後成功的那次是一列 SUCCESS。所以同一天或同一批檔案可能有好幾列：最新的 SUCCESS 是統計的依據，FAILED 的列保留 retry 的經過。唯一的例外是資料庫本身連不上，這時寫不進去，原因只在 log。
+  - **一列 = 一次嘗試**（整合審查統一 Ticket 08 與 Ticket 16 的說法，作者已確認）：單一指令每呼叫一次 `pipeline.run()` 是一次嘗試；每日 DAG 的某一天，load 或 dbt build 每失敗一次（含 Airflow 的自動 retry）各是一次 FAILED 嘗試，最後成功的那次是一列 SUCCESS。所以同一天或同一批檔案可能有好幾列：最新的 SUCCESS 是統計的依據，FAILED 的列保留 retry 的經過。唯一的例外是資料庫本身連不上，這時寫不進去，原因只在 log。
   - **檔案數是「這一次」，列數是「跑完後的累計」**：files_loaded／files_failed／files_skipped 描述本次 Loader 做了什麼；列數與比例描述本次執行後整個倉儲的狀態（README 引用的是整份資料集的數字），兩次之間的差就是新增的部分。
   - 欄位：run_id、started_at、finished_at、status、message、files_loaded、files_failed、files_skipped、input_rows、accepted_sales_lines、cancellation_lines、rejected_rows、`rejected_<原因碼>`（7 個 dbt 原因碼各一欄，方便畫趨勢）、missing_customer_rows、cancellation_matched_ratio（列數）、cancellation_matched_amount_ratio（金額）、guest_revenue_share（= marts 的 guest_gross_revenue ÷ gross_revenue；Run Summary 沿用本 spec 的欄位名，marts 統一用 `gross_revenue_*`、`orders` 的命名）。比例存 0–1 的 numeric（6 位小數），分母為 0 時為 NULL。Duplicate Rows 即 `rejected_duplicate_record`（重複列一律拒絕），不另存一欄。
   - **Input Rows = 銷售 + 取消 + 拒絕**：input_rows 取 raw 的列數，其他取 marts 的實際列數，所以等式能抓到「列在進 mart 時掉了或重複了」；由 singular test `assert_run_summary_rows_add_up` 把關（失敗 → 該次 Run 記為 FAILED）。
-  - 報表指令：`uv run python -m retail_platform.report [--output docs/run-summary.md]`，匯出最新一筆 SUCCESS 的 Run Summary 與 headline KPI（Gross／Cancelled／Net Revenue、Orders、AOV、Units Sold、Unique Customers、資料期間）。KPI 讀 `marts.mart_kpi_overall`（整合審查新增，全期間一列；與 mart_kpi_monthly、mart_country 共用 `macros/kpi.sql` 的算式），報表本身不算任何 KPI。最新一次 Pipeline Run 若為 FAILED，Markdown 開頭會先寫出失敗的 run_id 與原因，說明下方統計是更早那次成功的結果、marts 可能不是最新（Proposed（待作者確認））。
+  - 報表指令：`uv run python -m retail_platform.report [--output docs/run-summary.md]`，匯出最新一筆 SUCCESS 的 Run Summary 與 headline KPI（Gross／Cancelled／Net Revenue、Orders、AOV、Units Sold、Unique Customers、資料期間）。KPI 讀 `marts.mart_kpi_overall`（整合審查新增，全期間一列；與 mart_kpi_monthly、mart_country 共用 `macros/kpi.sql` 的算式），報表本身不算任何 KPI。最新一次 Pipeline Run 若為 FAILED，Markdown 開頭會先寫出失敗的 run_id 與原因，說明下方統計是更早那次成功的結果、marts 可能不是最新（作者已確認）。
 
 ### Airflow（ADR 0005）
 
