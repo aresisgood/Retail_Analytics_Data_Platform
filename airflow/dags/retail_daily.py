@@ -20,7 +20,7 @@ DAG 只負責「什麼時候跑、照什麼順序、失敗了怎麼重試」，�
     （/opt/retail/.venv，依 uv.lock 安裝，見 airflow/Dockerfile）。external_python 把函式本體
     交給那個環境的 Python 執行，函式的輸出（包含 dbt 的 log）會出現在 Airflow 的 task log。
     限制：函式內容會被單獨拿出來執行，看不到這個檔案的全域變數，所以 import 都寫在函式裡，
-    需要的值（日期、目錄）用參數傳進去。
+    需要的值（日期、目錄、結束碼）用參數傳進去。
     每個 task log 開頭會有一行 error 等級的 `No module named 'pendulum'`：那是 Airflow 先檢查
     外部環境有沒有裝 pendulum（決定日期怎麼傳），專案環境本來就沒有裝，可以忽略。
 """
@@ -71,8 +71,11 @@ def retail_daily():
         expect_airflow=False,
         skip_on_exit_code=NO_BATCH_FILE_EXIT_CODE,
     )
-    def detect_batch_file(batch_date: str, landing: str) -> str:
-        """當日批次檔存在就往下走；不存在（沒有交易的日子，例如週六）就跳過這一天。"""
+    def detect_batch_file(batch_date: str, landing: str, no_batch_file_exit_code: int) -> str:
+        """當日批次檔存在就往下走；不存在（沒有交易的日子，例如週六）就跳過這一天。
+
+        結束碼由參數傳進來（函式裡看不到全域變數），所以和 skip_on_exit_code 一定是同一個值。
+        """
         import sys
         from datetime import date
         from pathlib import Path
@@ -82,7 +85,7 @@ def retail_daily():
         path = daily.find_batch_file(Path(landing), date.fromisoformat(batch_date))
         if path is None:
             print(f"{batch_date} 沒有批次檔：資料集裡這天沒有交易，跳過這一天")
-            sys.exit(99)  # = NO_BATCH_FILE_EXIT_CODE（函式裡看不到全域變數，只能寫數字）
+            sys.exit(no_batch_file_exit_code)
         print(f"找到批次檔 {path.name}")
         return path.name
 
@@ -110,7 +113,7 @@ def retail_daily():
 
         daily.record_day(day_load)
 
-    detected = detect_batch_file(BATCH_DATE, LANDING_DIR)
+    detected = detect_batch_file(BATCH_DATE, LANDING_DIR, NO_BATCH_FILE_EXIT_CODE)
     day_load = load(BATCH_DATE, LANDING_DIR)
     built = dbt_build(day_load)
     summary = record_run_summary(day_load)
