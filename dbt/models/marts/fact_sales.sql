@@ -5,6 +5,10 @@
 --
 -- fact 只放「鍵」與「數字」：商品名稱、客戶國家、星期幾這些描述，都到維度去查
 -- （product_key → dim_product、customer_key → dim_customer、date_key → dim_date）。
+-- 例外是「明細本身的屬性」：invoice_no 與 country（交易國家）。它們屬於這一列交易，
+-- 不屬於任何維度成員（訪客交易沒有客戶卻有國家；客戶搬家後，舊交易的國家也不該跟著變），
+-- 所以留在 fact（退化維度）。空白國家 → 'Unknown' 的規則在 macros/transaction_country.sql，
+-- 與 fact_cancellations 共用；國家別 marts 直接讀 fact 的 country。
 -- 鍵的算法在 macros/dimension_keys.sql，與維度共用，所以不必 join 維度就能算出鍵；
 -- 對不對得上由 _marts.yml 的 relationships 測試把關。
 --
@@ -28,7 +32,8 @@
 --     不依賴其他列。自己的原始列沒有重新載入、去向也沒變，內容就不可能變。
 --   水位線取自 fact 自己的 max(loaded_at)，而不是「上次執行的時間」：某次 dbt build 中途失敗、
 --     fact 沒寫成，下次的水位線還是舊的，那些列自然會再處理一次，不會漏。
---   full refresh（pipeline --full-refresh）時整張從 raw 重建；規則或欄位改變後要用它。
+--   full refresh（pipeline --full-refresh）時整張從 raw 重建；規則或欄位改變後要用它
+--     （例：整合審查替兩張 fact 加上 country，既有的資料庫第一次執行要 --full-refresh）。
 --   on_schema_change='fail'：欄位改了卻沒有 full refresh 就直接失敗，而不是悄悄留下少欄位的舊表。
 --   intermediate 與維度仍是每次整張重建（table）：重複判斷、取消對應、維度的「最新國家」
 --     都需要看全部的列，拆成 incremental 反而容易算錯；它們的成本見 docs/spec.md 的實測。
@@ -58,6 +63,7 @@ sales_lines as (
         {{ date_key('invoice_date') }} as date_key,
         -- 時段分析（mart_time_patterns）用；日期以下的時間不放進 dim_date，否則維度會大 24 倍
         cast(extract(hour from invoice_date) as integer) as transaction_hour,
+        {{ transaction_country('country') }} as country,
         quantity,
         unit_price,
         quantity * unit_price as sales_amount,

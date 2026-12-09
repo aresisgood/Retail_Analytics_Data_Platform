@@ -42,6 +42,12 @@ models:
         description: 交易發生的小時（0–23），時段分析用
         data_tests:
           - not_null
+      - name: country
+        description: >
+          交易國家（明細上的國家，下單當時寄送的國家），明細本身的屬性（退化維度）。
+          來源空白時為 'Unknown'（macros/transaction_country.sql，與 fact_cancellations 共用）
+        data_tests:
+          - not_null
       - name: sales_amount
         description: quantity × unit_price
         data_tests:
@@ -89,6 +95,10 @@ models:
               arguments:
                 to: ref('dim_date')
                 field: date_key
+      - name: country
+        description: 取消明細上的國家；來源空白時為 'Unknown'（與 fact_sales.country 同一個規則）
+        data_tests:
+          - not_null
       - name: cancelled_quantity
         description: 取消數量，正數（來源為負數）
         data_tests:
@@ -207,7 +217,8 @@ unit_tests:
   # 名稱會成為暫存表名，Postgres 限制 63 個字元以內
   - name: fact_sales_keeps_sale_lines_and_computes_amount
     description: >
-      只收 line_type = SALE 的列（含訪客交易）；sales_amount = quantity × unit_price。
+      只收 line_type = SALE 的列（含訪客交易）；sales_amount = quantity × unit_price；
+      交易國家空白時為 'Unknown'。
     model: fact_sales
     # incremental model 的 unit test 必須指定 is_incremental 的值：
     # 這裡測的是「完整建立」時選哪些列（full refresh／第一次執行）
@@ -217,15 +228,15 @@ unit_tests:
     given:
       - input: ref('int_transactions_routed')
         rows:
-          - {raw_row_id: "f.csv:1", line_type: "SALE", quantity: 6, unit_price: 2.55, customer_id: "17850"}
-          - {raw_row_id: "f.csv:2", line_type: "SALE", quantity: 3, unit_price: 0.85, customer_id: null}
-          - {raw_row_id: "f.csv:3", line_type: "CANCELLATION", quantity: -2, unit_price: 8.50}
-          - {raw_row_id: "f.csv:4", line_type: "REJECTED", quantity: 0, unit_price: 12.75}
+          - {raw_row_id: "f.csv:1", line_type: "SALE", quantity: 6, unit_price: 2.55, customer_id: "17850", country: "France"}
+          - {raw_row_id: "f.csv:2", line_type: "SALE", quantity: 3, unit_price: 0.85, customer_id: null, country: null}
+          - {raw_row_id: "f.csv:3", line_type: "CANCELLATION", quantity: -2, unit_price: 8.50, country: "France"}
+          - {raw_row_id: "f.csv:4", line_type: "REJECTED", quantity: 0, unit_price: 12.75, country: "France"}
     expect:
       rows:
         # 金額寫成字串：YAML 會把 15.30 讀成浮點數 15.3，與 numeric 的 15.30 比對不相等
-        - {raw_row_id: "f.csv:1", sales_amount: "15.30"}
-        - {raw_row_id: "f.csv:2", sales_amount: "2.55"}
+        - {raw_row_id: "f.csv:1", sales_amount: "15.30", country: "France"}
+        - {raw_row_id: "f.csv:2", sales_amount: "2.55", country: "Unknown"}
 
   - name: fact_cancellations_incremental_picks_new_and_rematched
     description: >

@@ -174,11 +174,11 @@
        - 客戶來自銷售與取消明細（只出現在取消明細的客戶也有一列，購買日為 NULL）；購買日只看銷售明細
        - Unknown 成員的 customer_key 為 `'-1'`、customer_id 為 NULL，所以 COUNT(DISTINCT customer_id) 不會把它算成客戶
      - `dim_product`：Type 1，stock_code（大寫）搭配最常出現的 description 作為 product_name；次數相同取最新出現的，空白描述不投票。商品來自銷售與取消明細
-     - `fact_sales`：粒度為 sales line，含 invoice_no、customer_key、product_key、date_key、transaction_hour、quantity、unit_price、sales_amount（= quantity × unit_price）、is_guest
+     - `fact_sales`：粒度為 sales line，含 invoice_no、customer_key、product_key、date_key、transaction_hour、country、quantity、unit_price、sales_amount（= quantity × unit_price）、is_guest
        - 維度鍵（Ticket 05 決定）：customer_key、product_key 為自然鍵的 hash（`dbt.hash`，跨資料庫），fact 與維度共用 `macros/dimension_keys.sql`。不用 row_number 編號，因為重建時編號會變，incremental fact 的舊列會指錯
-       - stock_code 與 invoice_date 不留在 fact，改由 dim_product、dim_date 查；invoice_no 留在 fact（退化維度）
+       - stock_code 與 invoice_date 不留在 fact，改由 dim_product、dim_date 查；invoice_no 與 country（交易國家）留在 fact（退化維度，整合審查起加入 country：空白 → `Unknown` 的規則只在 `macros/transaction_country.sql`，兩張 fact 共用；既有資料庫需執行一次 `--full-refresh`）
      - `fact_cancellations`：粒度為 cancellation line，含 cancelled_amount（正數）、match_status、matched_sales_key、days_to_cancel（ADR 0004）
-       - 欄位（Ticket 06）：raw_row_id、invoice_no、customer_key、product_key、date_key（取消發生日）、cancelled_quantity（正數）、unit_price、cancelled_amount、is_guest、match_status、matched_sales_key、days_to_cancel；鍵與 fact_sales 共用同一組 macro
+       - 欄位（Ticket 06）：raw_row_id、invoice_no、customer_key、product_key、date_key（取消發生日）、country、cancelled_quantity（正數）、unit_price、cancelled_amount、is_guest、match_status、matched_sales_key、days_to_cancel；鍵與 fact_sales 共用同一組 macro
        - 取消對應規則只寫在 intermediate 的 `int_cancellations_matched`：比的是時間（不只日期）、同時間取載入順序較晚者、同一筆銷售可被多筆取消對到
        - `matched_sales_key` = 原訂單銷售明細的 raw_row_id（fact_sales 的 unique key）；`days_to_cancel` 為日曆天，同日取消為 0
        - 真實資料：17,915 列取消，MATCHED 88.54%（金額 93.09%），Cancelled Revenue 716,462.57；同日與晚到取消的分布見 ADR 0004
@@ -205,7 +205,7 @@
        - Ticket 10 決定（Proposed，待作者確認）：一張長表，`pattern_type` 為 MONTH_OF_YEAR、ISO_WEEK、DAY_OF_WEEK、HOUR，跨年合併看季節性（逐月趨勢看 mart_kpi_monthly）；只算 Gross Revenue（問的是「客人什麼時候買」）
        - 每個值都有一列，附 `calendar_days`、`trading_days`、`avg_gross_revenue_per_trading_day`：真實資料的星期六有 105 個日曆日、只有 1 個營業日，看得出是「不營業」而不是「業績差」
      - `mart_country`：國家別營收、客戶數、AOV
-       - Ticket 10 決定（Proposed，待作者確認）：國家取交易明細上的國家（以 raw_row_id 回 intermediate 查），不用 dim_customer 的最新國家，因為訪客交易沒有客戶國家；各國營收加總 = Gross Revenue
+       - Ticket 10 決定（Proposed，待作者確認）：國家取交易明細上的國家（讀 fact 的 country，與 mart_cancellation_analysis 同一個欄位），不用 dim_customer 的最新國家，因為訪客交易沒有客戶國家；各國營收加總 = Gross Revenue
    - **incremental 策略**：`fact_sales` 與 `fact_cancellations` 為 incremental model，unique key 為來源列的 `_raw_row_id`（重複列以第一次出現者為準）。每次執行處理「上次處理後新載入的原始列」；dbt 搭配 full-refresh 參數時從 raw 完整重建。
      - 實作（Ticket 07）：strategy 為 `delete+insert`，raw_row_id 有 unique index；fact 多一欄 `loaded_at`（= `raw._loaded_at`），水位線取 fact 自己的 `max(loaded_at)`，dbt build 中途失敗時下次會自動補處理。
      - 每次寫入：(1) `loaded_at` 超過水位線的列（新檔與被修改後重新載入的檔）；(2) fact 裡還沒有的列；(3) 只有 fact_cancellations：取消對應結果（`matched_sales_key`、`days_to_cancel`）與 fact 不同的列。每次刪除：intermediate 已不再歸入該 fact 的列（pre_hook，`macros/delete_fact_rows_without_source.sql`）。

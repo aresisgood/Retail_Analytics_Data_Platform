@@ -77,6 +77,7 @@ select
     cancellations.invoice_date,
     cancellations.unit_price,
     cancellations.is_missing_customer,
+    cancellations.country,
 
     case
         when best_match.sales_raw_row_id is null then 'UNMATCHED'

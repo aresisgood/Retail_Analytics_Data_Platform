@@ -4,28 +4,18 @@
 --   1. 訪客交易沒有客戶，dim_customer 的 Unknown 成員沒有國家；用客戶國家的話，
 --      訪客營收全部會掉進「不明」，國家營收加總也對不上 Gross Revenue
 --   2. 客戶搬家時，Type 1 的 dim_customer 會把舊訂單也算到新國家；交易上的國家才是當時賣到哪裡
--- fact 只放鍵與數字，國家不在 fact 上，所以用 raw_row_id（fact 的 unique key）回 intermediate 查。
--- 這只是「查一個屬性」，判斷規則（哪些列算銷售、取消）仍然只在 intermediate 寫一次。
+-- 交易國家是明細本身的屬性，兩張 fact 都有 country（空白 → 'Unknown' 的規則在
+-- macros/transaction_country.sql，只寫一次），這裡與 mart_cancellation_analysis 都直接讀 fact。
 --
 -- 母體（ADR 0006）：營收、訂單、AOV 含訪客交易；identified_customers 只算已識別客戶。
 -- 同一位客戶在兩個國家下過單時，兩國各算一次（各國客戶數加總可能大於全體客戶數）。
 --
 -- 取消依取消明細上的國家歸屬。只有取消、沒有銷售的國家也列出來（Net 為負），不讓取消消失。
 
-with transaction_country as (
+with sales_by_country as (
 
     select
-        raw_row_id,
-        -- 真實資料沒有空白國家；萬一上游送來空白，歸到 'Unknown'，不讓營收從國家表上消失
-        coalesce(country, 'Unknown') as country
-    from {{ ref('int_transactions_routed') }}
-
-),
-
-sales_by_country as (
-
-    select
-        transaction_country.country,
+        fact_sales.country,
         sum(fact_sales.sales_amount) as gross_revenue,
         count(distinct fact_sales.invoice_no) as orders,
         sum(fact_sales.quantity) as units_sold,
@@ -33,23 +23,19 @@ sales_by_country as (
         count(distinct dim_customer.customer_id) as identified_customers,
         sum(case when fact_sales.is_guest then fact_sales.sales_amount else 0 end) as guest_gross_revenue
     from {{ ref('fact_sales') }} as fact_sales
-    inner join transaction_country
-        on fact_sales.raw_row_id = transaction_country.raw_row_id
     inner join {{ ref('dim_customer') }} as dim_customer
         on fact_sales.customer_key = dim_customer.customer_key
-    group by transaction_country.country
+    group by fact_sales.country
 
 ),
 
 cancellations_by_country as (
 
     select
-        transaction_country.country,
-        sum(fact_cancellations.cancelled_amount) as cancelled_revenue
-    from {{ ref('fact_cancellations') }} as fact_cancellations
-    inner join transaction_country
-        on fact_cancellations.raw_row_id = transaction_country.raw_row_id
-    group by transaction_country.country
+        country,
+        sum(cancelled_amount) as cancelled_revenue
+    from {{ ref('fact_cancellations') }}
+    group by country
 
 ),
 

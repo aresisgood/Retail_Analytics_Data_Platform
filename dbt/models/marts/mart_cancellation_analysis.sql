@@ -15,6 +15,7 @@
 -- 國家取自「取消明細本身」，不是 dim_customer 的最新國家：
 --   - 訪客取消沒有客戶，dim_customer 給不出國家，但明細上有
 --   - dim_customer 是 Type 1（搬家後舊交易也算新國家），分析「這筆取消發生在哪」用明細較準
+--   - 直接讀 fact_cancellations.country：空白 → 'Unknown' 的規則與 mart_country 同一個 macro
 --
 -- is_in_warmup_period：資料前 N 個月（dbt 變數 cancellation_warmup_months，預設 3）的取消。
 -- 那段期間的原訂單多半早於資料集起始日，UNMATCHED 比例反映的是資料邊界而不是取消行為（ADR 0004）。
@@ -41,17 +42,6 @@ dates as (
 products as (
 
     select * from {{ ref('dim_product') }}
-
-),
-
--- 國家不在 fact 裡（fact 只放鍵與數字），用 raw_row_id 回 intermediate 取明細上的國家
-line_country as (
-
-    select
-        raw_row_id,
-        country
-    from {{ ref('int_transactions_routed') }}
-    where line_type = 'CANCELLATION'
 
 ),
 
@@ -96,7 +86,7 @@ enriched as (
         products.product_name,
         cancellations.customer_key,
         cancellations.is_guest,
-        line_country.country,
+        cancellations.country,
         cancellations.cancelled_quantity,
         cancellations.unit_price,
         cancellations.cancelled_amount,
@@ -107,8 +97,6 @@ enriched as (
         on cancellations.date_key = cancel_dates.date_key
     inner join products
         on cancellations.product_key = products.product_key
-    inner join line_country
-        on cancellations.raw_row_id = line_country.raw_row_id
     cross join warmup
     left join sales as original_sales
         on cancellations.matched_sales_key = original_sales.raw_row_id

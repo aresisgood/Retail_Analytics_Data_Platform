@@ -339,3 +339,31 @@ def test_hours_and_seasons_list_every_value_even_without_sales(warehouse, write_
     # 2010-12-01 ~ 12-05 是 ISO 第 48 週，12-06、12-07 是第 49 週
     assert weeks[47][:6] == (48, "W48", 5, 4, Decimal("0.8000"), Decimal("58.65"))
     assert weeks[48][:6] == (49, "W49", 2, 2, Decimal("1.0000"), Decimal("15.30"))
+
+
+def test_blank_country_is_unknown_in_every_country_breakdown(warehouse, write_batch, landing):
+    write_batch(
+        date(2010, 12, 1),
+        [
+            # 國家空白的銷售 2 × 5.00 = 10.00，以及同一位客戶 1 小時後取消 1 × 5.00
+            sales_row(invoice="536365", stock_code="22727", quantity="2", price="5.00", country=""),
+            sales_row(
+                invoice="C536366",
+                stock_code="22727",
+                quantity="-1",
+                price="5.00",
+                invoice_date="2010-12-01 09:26:00",
+                country="",
+            ),
+        ],
+    )
+
+    run(landing)
+
+    # 「空白國家 → Unknown」只定義一次：國家別營收與取消分析看到的是同一個國家
+    assert warehouse.execute(
+        "SELECT country, gross_revenue, cancelled_revenue FROM marts.mart_country"
+    ).fetchall() == [("Unknown", Decimal("10.00"), Decimal("5.00"))]
+    assert warehouse.execute(
+        "SELECT invoice_no, country FROM marts.mart_cancellation_analysis"
+    ).fetchall() == [("C536366", "Unknown")]

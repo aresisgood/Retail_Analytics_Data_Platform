@@ -5,6 +5,7 @@
 --
 -- 哪些列是取消、取消對應到哪筆銷售，都由 intermediate 決定（int_cancellations_matched），
 -- 這裡只挑欄位、算鍵與金額，規則只寫在一個地方。
+-- country（交易國家）與 fact_sales 相同，是明細本身的屬性，規則在 macros/transaction_country.sql。
 -- 鍵與 fact_sales 共用 macros/dimension_keys.sql：訪客取消的 customer_key 指向 Unknown 成員。
 --
 -- incremental（Ticket 07）：設定與 fact_sales 相同（unique key = raw_row_id、delete+insert、
@@ -43,6 +44,7 @@ cancellation_lines as (
         {{ product_key('stock_code') }} as product_key,
         {{ date_key('invoice_date') }} as date_key,
         -- 來源的取消數量是負數；fact 存正數，加總時不用處處記得加負號
+        {{ transaction_country('country') }} as country,
         -quantity as cancelled_quantity,
         unit_price,
         -quantity * unit_price as cancelled_amount,
