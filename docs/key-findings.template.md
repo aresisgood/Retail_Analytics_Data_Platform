@@ -31,7 +31,7 @@ Key Findings 模板（Ticket 13）。這個檔案由作者撰寫與修改，數�
 - 旺季首購的客戶（{{ peak_cohort_first_month }}～{{ peak_cohort_last_month }}，{{ peak_cohort_count }} 個 cohort）第 3 個月只剩 {{ peak_cohort_month3_rate }}，到第 12 個月（隔年旺季）反而回升到 {{ peak_cohort_month12_rate }}
 - 觀察期滿 12 個月的 cohort（{{ mature_cohort_count }} 個），新客一年內回購的比例為 {{ mature_repeat_purchase_rate }}
 
-**結論**：多數新客最終都會回購，但回購節奏跟著檔期走：旺季進來的客戶是「一年買一季」的季節型客戶，不是流失；比較 cohort 時必須和同一個月份比，否則會把季節當成留存變差。
+**結論**：多數新客最終都會回購，但回購節奏跟著檔期走：旺季進來的客戶是「一年買一季」的季節型客戶，不是流失；比較 cohort 時必須和同一個月份比，否則會把季節當成留存變差。資料只涵蓋兩個旺季，「隔年旺季回升」只看了 {{ peak_cohort_count }} 個 cohort，是有待更多年份驗證的假說，第 5 題兩年都出現相同的旺季可以互相印證。
 
 **建議行動**：留存 KPI 改成「與去年同月份的 cohort 比較」；對旺季首購的客戶，在隔年 8 月（旺季前一個月）主動推新品目錄與預購，而不是在淡季持續發促銷。
 
