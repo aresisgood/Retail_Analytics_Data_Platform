@@ -183,7 +183,7 @@
        - `matched_sales_key` = 原訂單銷售明細的 raw_row_id（fact_sales 的 unique key）；`days_to_cancel` 為日曆天，同日取消為 0
        - 真實資料：17,915 列取消，MATCHED 88.54%（金額 93.09%），Cancelled Revenue 716,462.57；同日與晚到取消的分布見 ADR 0004
    - **marts，品質與稽核**：`rejected_transactions`（raw_row_id、invoice_no、stock_code、reason_code、reason_message、source_file、created_at）、`data_quality_flags`、`run_summary_metrics`（由 Pipeline 複製進 `audit.pipeline_run_summary`，見「Run Summary」）
-     - `created_at`（Ticket 07，Proposed（待作者確認））：= 原始列載入 raw 的時間（`raw._loaded_at`），不是 dbt 執行的時間。用 `current_timestamp` 的話每次重建都會變，「同一組檔案跑兩次，marts 完全相同」不成立；改用載入時間後重跑不變，檔案修改後重新載入，只有該檔的列會更新。`data_quality_flags.created_at` 相同。若之後需要「規則第一次判定的時間」，再另加欄位
+     - `created_at`（Ticket 07，作者已確認 2026-12-09）：= 原始列載入 raw 的時間（`raw._loaded_at`），不是 dbt 執行的時間。用 `current_timestamp` 的話每次重建都會變，「同一組檔案跑兩次，marts 完全相同」不成立；改用載入時間後重跑不變，檔案修改後重新載入，只有該檔的列會更新。`data_quality_flags.created_at` 相同。若之後需要「規則第一次判定的時間」，再另加欄位
    - **marts，分析**：
      - `mart_kpi_monthly`：Gross、Cancelled、Net Revenue、訂單數、已識別客戶數、AOV、Units Sold、MoM，並標示不完整期間
        - 粒度一個月一列，月份取自 dim_date（沒有交易的月份也有一列，金額為 0）；另有 `guest_gross_revenue` 揭露訪客營收，客戶數欄位叫 `identified_customers`，名稱即標示母體

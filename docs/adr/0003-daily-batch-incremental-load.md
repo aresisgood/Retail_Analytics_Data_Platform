@@ -27,7 +27,7 @@ UCI Online Retail II 是單一靜態檔案，一次匯入無法展示真實 Pipe
 - **已知限制**：因為 intermediate 每次整張重建，每日 `dbt build` 的時間仍會隨歷史資料量大致線性成長，與原本的 User Story 39「每日執行時間不會隨歷史資料線性成長」衝突。incremental 只省下 fact 本身的寫入（真實資料 fact_sales 約 1.3 s 對 6 s），intermediate 約 8 s 每次都要付。整份資料集（約 100 萬列）下單次 build 約 11–12 s，對 Demo 可以接受；若要真正符合 User Story 39，需要把重複判斷與取消對應改成只看「受影響的發票／客戶」的 incremental intermediate，代價是規則更複雜、更容易與 full refresh 不一致。**作者決定（2026-12-09）**：接受這個取捨，User Story 39 改寫為「fact 層只處理新載入與受影響的資料」；資料量成長約十倍時再改做 incremental intermediate。
 - 欄位改變時（例如整合審查替兩張 fact 加上 `country`），既有的資料庫要執行一次 `uv run python -m retail_platform.pipeline --full-refresh`（`on_schema_change='fail'` 會擋下沒有 full refresh 的執行）。
 - 驗收標準是「incremental 的 marts = full refresh 的 marts」，由 tests/test_idempotency.py 逐一情境比對。
-- `rejected_transactions`、`data_quality_flags` 的 created_at 改為原始列的載入時間，重跑不會變（Proposed，待作者確認）。
+- `rejected_transactions`、`data_quality_flags` 的 created_at 改為原始列的載入時間，重跑不會變（作者已確認 2026-12-09）。
 
 ## 後果
 
