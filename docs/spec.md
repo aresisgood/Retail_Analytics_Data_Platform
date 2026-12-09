@@ -84,7 +84,7 @@
 36. As the operator, I want 已載入且未變更的檔案自動跳過, so that 重跑不會重複寫入
 37. As the operator, I want 已載入但內容變更的檔案自動重新載入, so that 上游補檔時資料能被修正
 38. As the operator, I want 每個檔案的載入結果記錄在 Load Log, so that 我能追蹤失敗與重跑
-39. As the operator, I want 只處理新日期的資料, so that 每日執行時間不會隨歷史資料線性成長
+39. As the operator, I want fact 層只處理新載入與受影響的資料, so that 每日寫入量不會隨歷史資料線性成長；intermediate（重複判斷、取消對應）每次整張重建是已知取捨（約 100 萬列單次 build 11–12 s），資料量成長約十倍時再改為只重算受影響的發票／客戶（作者確認 2026-12-09，ADR 0003）
 40. As the operator, I want 指定日期區間做 backfill, so that 我能補跑或重建特定期間
 41. As the operator, I want 每次執行產出 Run Summary, so that 我能監控資料品質趨勢
 42. As the operator, I want 失敗時 Airflow 自動 retry 並記錄失敗原因, so that 暫時性錯誤不需人工介入
@@ -213,11 +213,11 @@
        - Ticket 10 決定（Proposed，待作者確認）：國家取交易明細上的國家（讀 fact 的 country，與 mart_cancellation_analysis 同一個欄位），不用 dim_customer 的最新國家，因為訪客交易沒有客戶國家；各國營收加總 = Gross Revenue
    - **incremental 策略**：`fact_sales` 與 `fact_cancellations` 為 incremental model，unique key 為來源列的 `_raw_row_id`（重複列以第一次出現者為準）。每次執行處理「上次處理後新載入的原始列」；dbt 搭配 full-refresh 參數時從 raw 完整重建。
      - 實作（Ticket 07）：strategy 為 `delete+insert`，raw_row_id 有 unique index；fact 多一欄 `loaded_at`（= `raw._loaded_at`），水位線取 fact 自己的 `max(loaded_at)`，dbt build 中途失敗時下次會自動補處理。
-     - 以下範圍（重寫對應結果改變的列、刪除孤兒列、intermediate 每次整張重建）為 Ticket 07 的實作決定，**Proposed（待作者確認）**，同步記在 ADR 0003。
+     - 以下範圍（重寫對應結果改變的列、刪除孤兒列、intermediate 每次整張重建）為 Ticket 07 的實作決定，作者已確認（2026-12-09），同步記在 ADR 0003。
      - 每次寫入：(1) `loaded_at` 超過水位線的列（新檔與被修改後重新載入的檔）；(2) fact 裡還沒有的列；(3) 只有 fact_cancellations：取消對應結果（`matched_sales_key`、`days_to_cancel`）與 fact 不同的列。每次刪除：intermediate 已不再歸入該 fact 的列（pre_hook，`macros/delete_fact_rows_without_source.sql`）。
      - (2)(3) 與刪除處理「別的檔案」造成的連鎖變化，否則 incremental 與 full refresh 會不一致：重複列的第一次出現被刪掉或補跑了更早的檔案、原訂單的檔案被修改、補跑的檔案讓原本 UNMATCHED 的取消找到原訂單。晚到取消本身不需特別處理：intermediate 每次拿全部銷售列比對。
      - intermediate、維度、`rejected_transactions`、`data_quality_flags` 維持每次整張重建（table）：重複判斷、取消對應、維度的「最新國家／最常見描述」都要看全部的列；稽核表的 created_at 改為載入時間後，重建也不會改變內容。intermediate 重建後執行 `analyze`（dbt_project.yml），否則 Postgres 沒有統計資訊，fact 與自己 join 時會退化成逐列查詢。
-     - **已知限制**：intermediate 每次整張重建，所以每日 `dbt build` 的時間仍會隨歷史資料大致線性成長，與 User Story 39「每日執行時間不會隨歷史資料線性成長」衝突。incremental 只省下 fact 本身的寫入；整份資料集下單次 build 約 11–12 s，對 Demo 可接受。要完全符合 User Story 39，需要讓重複判斷與取消對應只看受影響的發票／客戶（incremental intermediate），留待作者決定（ADR 0003）。
+     - **已知限制**：intermediate 每次整張重建，所以每日 `dbt build` 的時間仍會隨歷史資料大致線性成長，incremental 只省下 fact 本身的寫入；整份資料集下單次 build 約 11–12 s，對 Demo 可接受。作者決定接受這個取捨並改寫 User Story 39（2026-12-09）：資料量成長約十倍時，再讓重複判斷與取消對應只看受影響的發票／客戶（incremental intermediate），見 ADR 0003。
      - `on_schema_change='fail'`：fact 欄位改變後必須 `uv run python -m retail_platform.pipeline --full-refresh`（既有的資料庫在本 ticket 合併後第一次執行也要，因為 fact 多了 `loaded_at`）。
      - 驗收：`tests/test_idempotency.py`（跑兩次 marts 完全相同、修改一檔只改變該檔的結果、晚到取消、三種跨檔連鎖變化，且每個情境都比對 incremental 與 full refresh 的全部 marts）。
      - 真實資料實測（604 檔，2026-12-09，與其他工作同時執行，數字僅供參考）：首次執行（含 Loader）94 s。dbt build：沒有變動時 incremental 11–12 s、full refresh 15–16 s；修改一個檔案時 incremental 12.6 s、full refresh 14.0 s。fact_sales 本身 1.2–1.5 s 對 5.5–6.4 s，其餘時間主要是每次重建的 intermediate（約 5 s + 2.8 s）。incremental 與 full refresh 的 7 張 marts 內容 md5 完全相同（含修改一個檔案的情境，該檔中被取消對到的銷售列刪除後，取消正確改對到另一筆）。
