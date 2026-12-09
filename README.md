@@ -12,10 +12,10 @@
 | 項目 | 需求 |
 |---|---|
 | Docker | Docker Desktop 或 Docker Engine，含 Compose v2.13 以上（`docker compose`，需要 `run --build`） |
-| 記憶體 | 分配給 Docker 至少 4 GB（實測峰值：Pipeline 容器約 0.6 GB、Postgres 約 0.85 GB） |
+| 記憶體 | 分配給 Docker 至少 4 GB（實測峰值：Pipeline 容器約 0.6 GB、Postgres 約 0.85 GB）；啟動 Airflow 時改為至少 6 GB（見下方） |
 | 磁碟 | 至少 3 GB 可用空間（Pipeline 映像約 1.0 GB、postgres:16 約 0.65 GB、`data/` 約 0.18 GB、資料庫約 0.75 GB） |
 | 網路 | 第一次執行要從 UCI 下載資料集（zip 約 45 MB）；之後沿用 `data/` 裡的檔案 |
-| Port | 5433（Postgres）、8080（dbt docs）；被占用時在 `.env` 改 `POSTGRES_PORT`、`DBT_DOCS_PORT` |
+| Port | 5433（Postgres）、8080（dbt docs）、8081（Airflow，選用）；被占用時在 `.env` 改 `POSTGRES_PORT`、`DBT_DOCS_PORT`、`AIRFLOW_PORT` |
 
 ### 單一指令：從空資料庫重現所有數字
 
@@ -56,10 +56,49 @@ docker compose up --build docs   # 先跑過上面的 pipeline，再開 http://l
 
 左側選模型、右下角 **View Lineage Graph** 看 raw → staging → intermediate → marts 的 lineage。按 Ctrl+C 結束。
 
+### Airflow 每日 DAG（選用）
+
+上面的單一指令不需要 Airflow。Airflow 用來展示「每天送一次檔」的排程：DAG `retail_daily`
+每天依序 **偵測當日批次檔 → Loader（只載入那一天）→ `dbt build` → 寫入 Run Summary**，
+每個 task 失敗會自動重試 2 次，並用 catchup 逐日重播資料集（[ADR 0005](docs/adr/0005-airflow-orchestration.md)）。
+
+```bash
+docker compose run --rm --build pipeline          # 先產生 data/landing/ 的每日批次檔（跑過就不用）
+docker compose --profile airflow up -d --build    # 啟動 Airflow（第一次建映像約 6 分鐘）
+docker compose exec airflow-scheduler airflow dags unpause retail_daily   # 開始 catchup
+```
+
+UI：<http://localhost:8081>（只對本機開放、不需登入；port 被占用時在 `.env` 改 `AIRFLOW_PORT`）。
+在 **Dags → retail_daily** 看每一天的 DAG Run；沒有批次檔的日子（資料集裡沒有交易，例如週六）
+會顯示為 skipped。點任一個 task 的 **Logs** 可以看到 Loader 與 dbt 的完整輸出與失敗原因；
+每一天（包含失敗的每一次嘗試）也都會在 `audit.pipeline_run_summary` 留下一列 Run Summary。
+
+- **Demo 建議縮短日期範圍**：預設 catchup 整份資料集（2009-12-01 ～ 2011-12-09，739 天、604 個批次檔）。
+  在 `.env` 設 `RETAIL_DAG_START=2010-12-01`、`RETAIL_DAG_END=2010-12-07` 再啟動，只重播一週。
+- **和單一指令共用同一個倉儲**：DAG 寫入的是同一個 `retail_dw`。已經用單一指令載入過的檔案會被
+  Loader 判斷為 SKIPPED，數字不變；想看 Airflow 從頭重播，先 `docker compose down -v` 清空倉儲。
+- Airflow 自己的 metadata DB 是另一個 Postgres 容器（`airflow-metadata`），和資料倉儲分開。
+
+資源需求（2026-12-09 實測，同上環境）：
+
+| 項目 | 實測 |
+|---|---|
+| 記憶體 | Airflow 各服務峰值合計約 1.6 GB：scheduler 1.1 GB（task 與 dbt 在這裡執行）、api-server 0.27 GB、dag-processor 0.17 GB、metadata DB 0.06 GB。連同倉儲，建議分配給 Docker 至少 6 GB |
+| 磁碟 | Airflow 映像約 2.3 GB（官方 slim 映像 1.1 GB + Postgres 驅動 + Loader／dbt 環境），metadata DB volume 約 50 MB |
+| 時間 | 建映像約 6 分鐘（視網路）；啟動約 26 秒；重播 2010-12-01 ～ 12-07（6 個批次檔 + 1 天 skipped）約 100 秒，有檔案的一天約 15 秒（dbt build 約 10 秒），skipped 的一天約 4 秒 |
+
+整份資料集（739 天）重播沒有實測：每天至少 15 秒、倉儲越大 dbt build 越久，估計要數小時，
+所以 Demo 請用上面的短區間；要得到全部數字，用單一指令（約 2 分鐘）。
+
+**人為製造失敗**（看 retry 與失敗原因）：把某天批次檔的表頭改壞（例如第一欄 `Invoice` 改成 `InvoiceNo`），
+在 UI 對那一天按 **Clear**。`load` task 會失敗、每隔 1 分鐘自動重試 2 次，log 與 Run Summary 都寫著
+`Loader 失敗：retail_2010-12-03.csv FAILED（SCHEMA_MISMATCH）：表頭不符…`；把檔案改回來再 Clear 一次就會成功。
+
 ### 用完清除
 
 ```bash
 docker compose --profile pipeline down -v --rmi local   # 容器、資料庫 volume 與 Pipeline 映像
+docker compose --profile airflow down -v --rmi local    # 有啟動 Airflow 時：連同 metadata DB 與 Airflow 映像
 ```
 
 `data/` 裡的資料集不會被刪，要重新下載就手動刪掉 `data/`。

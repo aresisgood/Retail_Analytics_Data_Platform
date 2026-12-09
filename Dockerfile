@@ -1,6 +1,6 @@
 # Pipeline 執行環境（Python 3.12 + Loader + dbt），Ticket 15。
 # Reviewer 的主機只需要 Docker：Python 套件全部依 uv.lock 裝在映像裡，版本與本機、CI 完全相同。
-# Airflow（Ticket 16）之後也重用這個映像來跑 Loader 與 dbt。
+# Airflow（Ticket 16）用自己的映像（airflow/Dockerfile），但 Loader 與 dbt 一樣依 uv.lock 安裝。
 #
 # 映像裡只有程式碼與套件，沒有資料：資料集 xlsx 與每日批次檔在執行時由 docker-compose
 # 把主機的 data/ 掛進 /app/data（.dockerignore 也排除了 data/，避免被 COPY 進來）。

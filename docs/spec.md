@@ -115,7 +115,7 @@
     - **單一指令**：`docker compose run --rm --build pipeline`。映像（`Dockerfile`，`python:3.12-slim` + uv 0.12.5，依 `uv.lock` 安裝執行期依賴與 `tools` group，不含 dev）的預設指令是 `python -m retail_platform.reproduce`：下載資料集（已存在就跳過）→ 來源模擬器產生每日批次檔 → Pipeline Run → 印出 Run Summary 與 headline KPI（`report.render_markdown()`）。reproduce 只負責依序呼叫既有模組，不含資料規則。
     - **資料不進映像**：主機的 `data/` 以 bind mount 掛進 `/app/data`，`.dockerignore` 排除 `data/`、`.env`、`.git`。下載一次後重跑直接沿用。
     - **每次都重切批次檔**：來源模擬器輸出具確定性，重切的檔案內容相同，Loader 依內容判斷而 SKIPPED；不另外判斷「landing 是否已完整」，避免中斷後留下半套檔案被當成完整。
-    - **pipeline 與 docs 放在 compose profile `pipeline`**：平常 `docker compose up -d` 只啟動 warehouse；指名服務（`run pipeline`、`up docs`）時 Compose 自動啟用 profile。Airflow 之後另用自己的 profile，並重用同一個映像 `retail-platform-pipeline`。
+    - **pipeline 與 docs 放在 compose profile `pipeline`**：平常 `docker compose up -d` 只啟動 warehouse；指名服務（`run pipeline`、`up docs`）時 Compose 自動啟用 profile。Airflow 另用自己的 profile `airflow`（Ticket 16：改用自己的映像 `retail-platform-airflow`，但 Loader + dbt 一樣依 uv.lock 安裝，見下方 Airflow 一節）。
     - **dbt docs**：`docker compose up --build docs` 先 `dbt docs generate`（catalog 要查資料庫）再 `dbt docs serve --host 0.0.0.0`，主機開 `http://localhost:8080`（`DBT_DOCS_PORT` 可改）。
     - 下載指令從 `scripts/download_dataset.py` 搬進套件（`python -m retail_platform.download_dataset`），容器與本機用同一種方式呼叫。
     - 容器以 root 執行（批次工作、沒有對外服務）；Linux 主機上 `data/` 裡新產生的檔案屬於 root，要刪除時需 sudo。
@@ -277,6 +277,15 @@
 - 每個 task 都設定 retry；失敗原因寫入 log 與 Run Summary。
 - 開啟 catchup，依資料集的日期範圍逐日重播。
 - DAG 只負責呼叫 Loader 與 dbt，不包含任何商業邏輯。
+- 設計決定（Ticket 16，Proposed（待作者確認））：
+  - **DAG `retail_daily`**（`airflow/dags/retail_daily.py`）的四個 task 各呼叫 `retail_platform.daily` 的一個進入點：`find_batch_file` → `load_day`（`load(..., date_range=(當日, 當日))`）→ `build_day`（`pipeline.dbt_build()`，與單一指令共用）→ `record_day`（`run_summary.record`）。task 之間以 XCom 傳 DayLoad（JSON：batch_date、started_at、各檔案結果）。單一指令 `pipeline.run()` 行為不變。
+  - **日期語意**：`CronDataIntervalTimetable("0 0 * * *", UTC)`，每個 DAG Run 處理資料區間第一天（`data_interval_start`）的批次檔，區間結束時才執行。catchup 範圍預設為資料集的 2009-12-01 ～ 2011-12-09，可用 `RETAIL_DAG_START`／`RETAIL_DAG_END` 縮短。`max_active_runs=1`：同一個倉儲一次只跑一天，避免兩個 dbt build 同時改同一批表。
+  - **沒有批次檔的日子 → skipped，不是失敗**：資料集沒有交易的日子（週六、假日）本來就沒有檔案；偵測 task 以結束碼 99 離開，Airflow 標成 skipped，後續 task 一起跳過，不寫 Run Summary。真實環境若上游會「晚到」，應改用有 timeout 的 sensor。
+  - **當日檔案被 Loader 記為 FAILED（例如 SCHEMA_MISMATCH）→ load task 失敗**：與 `pipeline.run()` 不同（那裡照常 dbt build、Run Summary 記 files_failed）。每日 DAG 只處理這一個檔案，沒載入就不該 build；task 失敗才會 retry 並在 UI 上變紅。
+  - **Run Summary 每次「失敗的嘗試」各一列**：load／dbt build 失敗時，先寫一列 FAILED（message 為失敗原因，例如 `Loader 失敗：retail_2010-12-03.csv FAILED（SCHEMA_MISMATCH）：表頭不符…`）再丟出例外讓 Airflow retry；之後成功的那次再寫一列 SUCCESS。retry 的經過在 Run Summary 與 task log 都看得到。資料庫本身連不上時 Run Summary 寫不進去，原因只在 task log。
+  - **retry**：每個 task `retries=2`、`retry_delay=1 分鐘`。
+  - **映像**（`airflow/Dockerfile`）：官方 `apache/airflow:slim-3.4.0-python3.12` + 依官方 constraints 補裝 Postgres 驅動；Loader + dbt 以 `uv sync --locked` 裝在另一個環境 `/opt/retail/.venv`，task 用 `@task.external_python` 在那裡執行。理由：Airflow 與 dbt 的依賴互相衝突，分開環境後兩邊都用自己鎖定的版本，Pipeline 的套件版本與 uv.lock（本機、CI、Pipeline 映像）完全相同。
+  - **compose profile `airflow`**：airflow-metadata（獨立的 Postgres 16 容器與 volume，與倉儲分開）、airflow-init（`db migrate`）、api-server（UI，只綁 127.0.0.1:8081，本機 Demo 不設登入）、scheduler（LocalExecutor，task 在這裡執行）、dag-processor。新 DAG 預設暫停，要手動 unpause 才開始 catchup。
 
 ### Power BI
 

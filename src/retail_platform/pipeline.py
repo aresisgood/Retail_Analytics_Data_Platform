@@ -50,23 +50,39 @@ def run(landing_dir: Path, *, full_refresh: bool = False) -> list[FileResult]:
 
     dbt build 失敗（模型錯誤或 data test 未通過）時丟出 PipelineError。
     """
-    for name, value in DEV_CONNECTION_DEFAULTS.items():
-        os.environ.setdefault(name, value)  # 已設定的（例如測試）不會被蓋掉
+    use_dev_connection_defaults()
 
     started_at = datetime.now(UTC)
     results = load(landing_dir)
+    try:
+        dbt_build(full_refresh=full_refresh)
+    except PipelineError as error:
+        run_summary.record(started_at, results, failure=str(error))
+        raise
+
+    run_summary.record(started_at, results)
+    return results
+
+
+def use_dev_connection_defaults() -> None:
+    """沒設定的 PG* 環境變數補上開發預設值；已設定的（測試、容器）不會被蓋掉。"""
+    for name, value in DEV_CONNECTION_DEFAULTS.items():
+        os.environ.setdefault(name, value)
+
+
+def dbt_build(*, full_refresh: bool = False) -> None:
+    """執行一次 dbt build（seeds、models、data tests、unit tests）。
+
+    失敗時丟出 PipelineError，訊息就是寫進 Run Summary 的失敗原因。
+    run() 與每日 DAG 的 dbt build task（daily.build_day）共用這一個進入點。
+    """
     args = ["build", "--project-dir", str(DBT_DIR), "--profiles-dir", str(DBT_DIR)]
     if full_refresh:
         args.append("--full-refresh")
     build = dbtRunner().invoke(args)
     if not build.success:
         reason = build.exception or "有模型或 data test 未通過，詳見上方 dbt 輸出"
-        message = f"dbt build 失敗：{reason}"
-        run_summary.record(started_at, results, failure=message)
-        raise PipelineError(message)
-
-    run_summary.record(started_at, results)
-    return results
+        raise PipelineError(f"dbt build 失敗：{reason}")
 
 
 def main() -> None:

@@ -1,4 +1,4 @@
-# 資料倉儲（Postgres）＋ Pipeline 執行環境（Python + dbt）。Airflow profile 之後再加（Ticket 16，見 docs/spec.md）。
+# 資料倉儲（Postgres）＋ Pipeline 執行環境（Python + dbt）＋ Airflow（profile "airflow"，Ticket 16）。
 # raw / audit 的 schema 與資料表由 Loader 自己建立，不使用 docker-entrypoint-initdb.d
 #
 # 單一指令重現（README 的 How to Run）：
@@ -7,6 +7,10 @@
 #
 # pipeline / docs 放在 profile "pipeline" 裡：平常 `docker compose up -d` 只會啟動 warehouse，
 # 不會每次都順便跑一遍完整 Pipeline。用 run / up 指名服務時，Compose 會自動啟用它的 profile。
+#
+# Airflow（每日 DAG，ADR 0005）放在 profile "airflow" 裡，要明確啟用才會啟動：
+#   docker compose --profile airflow up -d --build   # UI：http://localhost:8081
+# 不啟用時完全不影響上面兩個指令（Pipeline 不需要 Airflow 也能完整執行）。
 
 # 兩個服務共用的設定（YAML anchor）：同一個映像、同一組連線、同一個資料目錄
 x-pipeline: &pipeline
@@ -27,6 +31,45 @@ x-pipeline: &pipeline
     # 資料集 xlsx 與每日批次檔留在主機的 data/（不進 git、不進映像）；
     # 下載過一次之後，下次重跑直接沿用，不必重新下載
     - ./data:/app/data
+
+# Airflow 各服務共用的設定（Ticket 16）
+x-airflow-depends-on: &airflow-depends-on
+  airflow-init:
+    condition: service_completed_successfully # metadata DB 建好、升級完才啟動
+
+x-airflow: &airflow
+  build:
+    context: .
+    dockerfile: airflow/Dockerfile
+  image: retail-platform-airflow
+  profiles: ["airflow"]
+  depends_on: *airflow-depends-on
+  environment:
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow-metadata/airflow
+    # Airflow 3：task 執行時透過 api-server 的 Execution API 回報狀態，各元件要知道它在哪裡，
+    # 並用同一把金鑰簽發／驗證 token。本機 Demo 用固定值；正式環境要換成隨機密鑰並放進 secret。
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET:-local-demo-only-change-me}
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    # 新 DAG 預設暫停：catchup 會補整份資料集（739 天、604 個批次檔），要使用者自己按下開始（unpause）
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+    # 本機 Demo 不設登入：所有人都是 admin。所以 api-server 只對 127.0.0.1 開 port
+    AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
+    # DAG 的 catchup 日期範圍（預設整份資料集 2009-12-01 ～ 2011-12-09），Demo 可在 .env 縮短
+    RETAIL_DAG_START: ${RETAIL_DAG_START:-2009-12-01}
+    RETAIL_DAG_END: ${RETAIL_DAG_END:-2011-12-09}
+    # 資料倉儲連線：和 pipeline 服務相同（task 裡的 Loader 與 dbt 讀 PG*）
+    PGHOST: warehouse
+    PGPORT: "5432"
+    PGUSER: ${POSTGRES_USER:-retail}
+    PGPASSWORD: ${POSTGRES_PASSWORD:-retail}
+    PGDATABASE: ${POSTGRES_DB:-retail_dw}
+  volumes:
+    # 每日批次檔：和 pipeline 服務同一個主機目錄（先用單一指令或來源模擬器產生）
+    - ./data:/opt/retail/data
+    # task log 由 scheduler 寫入、api-server 讀出來顯示在 UI，兩邊要看到同一個目錄
+    - airflow_logs:/opt/airflow/logs
 
 services:
   warehouse:
@@ -58,5 +101,70 @@ services:
     ports:
       - "${DBT_DOCS_PORT:-8080}:8080"
 
+  # ── Airflow（profile "airflow"）─────────────────────────────────────────
+  # LocalExecutor：task 直接在 scheduler 容器裡執行，不需要 Redis／Celery worker，
+  # 單機 Demo 最省資源。Airflow 3 拆成四個程序，各一個服務：
+  #   airflow-init（建立／升級 metadata DB，跑完就結束）、api-server（UI 與 API）、
+  #   scheduler（排程並執行 task）、dag-processor（解析 DAG 檔）。
+
+  # Airflow 自己的 metadata DB（DAG Run、task 狀態、retry 次數……）：
+  # 獨立的 Postgres 容器與 volume，和資料倉儲完全分開（ADR 0005），
+  # 清掉 Airflow 的紀錄不會動到倉儲，反之亦然。不對主機開 port，只有 Airflow 連得到。
+  airflow-metadata:
+    image: postgres:16
+    profiles: ["airflow"]
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow_metadata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U airflow -d airflow"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  airflow-init:
+    <<: *airflow
+    command: ["airflow", "db", "migrate"]
+    depends_on:
+      airflow-metadata:
+        condition: service_healthy
+
+  airflow-apiserver:
+    <<: *airflow
+    command: ["airflow", "api-server"]
+    ports:
+      # 只對本機開放：UI 沒有登入（見上方 x-airflow 的 SIMPLE_AUTH_MANAGER_ALL_ADMINS）
+      - "127.0.0.1:${AIRFLOW_PORT:-8081}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/api/v2/version"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+    restart: unless-stopped
+
+  airflow-scheduler:
+    <<: *airflow
+    command: ["airflow", "scheduler"]
+    depends_on:
+      <<: *airflow-depends-on
+      # task 透過 api-server 回報狀態（Airflow 3 的 Task Execution API），要等它起來
+      airflow-apiserver:
+        condition: service_healthy
+      # task 要寫入資料倉儲
+      warehouse:
+        condition: service_healthy
+    restart: unless-stopped
+
+  airflow-dag-processor:
+    <<: *airflow
+    command: ["airflow", "dag-processor"]
+    restart: unless-stopped
+
 volumes:
   warehouse_data:
+  airflow_metadata:
+  airflow_logs:
