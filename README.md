@@ -45,6 +45,7 @@ docker compose run --rm --build pipeline
 | 對同一個資料庫再跑一次（每個檔案都 SKIPPED） | 約 1 分鐘（72 秒） |
 
 資料集與每日批次檔留在主機的 `data/`（掛進容器，不進 git、也不進映像）。
+容器以 root 執行（本機批次工作、沒有對外服務，為了設定簡單）：在 Linux 主機上，`data/` 裡新產生的檔案屬於 root，刪除時需要 `sudo`；Windows／macOS 的 Docker Desktop 不受影響。正式環境應改用非 root 使用者。
 同一個資料庫重跑是安全的（Idempotent）：沒變的檔案會被 Loader 跳過，數字不變。
 想再驗證一次「從空資料庫重建」：
 
