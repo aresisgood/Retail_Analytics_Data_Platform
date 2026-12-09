@@ -55,6 +55,20 @@ models:
           （macros/kpi.sql）。銷售額很小的商品一筆取消就會很高，排名時請搭配 gross_revenue 或 abc_class 篩選
         data_tests:
           - not_null
+      - name: net_revenue
+        description: >
+          gross_revenue − cancelled_revenue（全期間）。Dashboard 的 Top 商品用它排名：
+          整張作廢的大單用 Gross 會排很前面，實際一件也沒賣出。ABC 分級仍依 Gross。可能 ≤ 0
+        data_tests:
+          - not_null
+      - name: cancelled_units
+        description: 這個商品的 SUM(fact_cancellations.cancelled_quantity)（正數），沒有取消為 0
+        data_tests:
+          - not_null
+      - name: net_units_sold
+        description: units_sold − cancelled_units。Dashboard 的銷售數量 Top 商品用它排名。可能 ≤ 0
+        data_tests:
+          - not_null
 
   - name: mart_cancellation_analysis
     description: >

@@ -24,6 +24,11 @@
 --   macros/kpi.sql。取消依取消發生日歸屬（ADR 0004），這裡是全期間，所以不受歸屬方式影響。
 --   解讀注意：銷售額很小的商品，一筆取消就能讓取消率很高，排名時請搭配 gross_revenue 或 abc_class 篩選。
 --
+-- 淨額（net_revenue、net_units_sold，Ticket 14）：Dashboard 的「Top 商品」用淨額排名。
+--   ABC 依 Gross 分級（誰賣得動），但給主管看的暢銷榜若用 Gross，會被整張作廢的大單誤導：
+--   真實資料的 PAPER CRAFT , LITTLE BIRDIE 一張訂單 80,995 件、12 分鐘後整筆取消，
+--   用 Gross 是營收第 4 名、數量第 6 名，實際上一件也沒賣出。Power BI 只能加總，相減在這裡做。
+--
 -- 只有出現在取消、從沒賣出的商品不在這張表（沒有營收，談不上占比與取消率；多半是原訂單早於
 -- 資料起始日）。所以這張表的 cancelled_revenue 加總會略小於 Cancelled Revenue KPI，
 -- 那些取消仍在 mart_cancellation_analysis 與 fact_cancellations 裡。
@@ -67,7 +72,8 @@ product_cancellations as (
 
     select
         cancellations.product_key,
-        {{ kpi_cancellation_measures('cancellations') }}
+        {{ kpi_cancellation_measures('cancellations') }},
+        sum(cancellations.cancelled_quantity) as cancelled_units
     from cancellations
     group by cancellations.product_key
 
@@ -78,6 +84,7 @@ ranked as (
     select
         product_revenue.*,
         coalesce(product_cancellations.cancelled_revenue, 0) as cancelled_revenue,
+        coalesce(product_cancellations.cancelled_units, 0) as cancelled_units,
         row_number() over revenue_order as gross_revenue_rank,
         product_revenue.gross_revenue / sum(product_revenue.gross_revenue) over () as gross_revenue_share,
         sum(product_revenue.gross_revenue) over (
@@ -106,5 +113,8 @@ select
         else 'C'
     end as abc_class,
     cancelled_revenue,
-    {{ kpi_cancellation_rate('cancelled_revenue', 'gross_revenue') }} as cancellation_rate
+    {{ kpi_cancellation_rate('cancelled_revenue', 'gross_revenue') }} as cancellation_rate,
+    gross_revenue - cancelled_revenue as net_revenue,
+    cancelled_units,
+    units_sold - cancelled_units as net_units_sold
 from ranked

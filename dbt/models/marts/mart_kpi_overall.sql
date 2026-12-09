@@ -66,5 +66,8 @@ select
     {{ kpi_aov('gross_revenue', 'orders') }} as aov,
     units_sold,
     identified_customers,
-    guest_gross_revenue
+    guest_gross_revenue,
+    -- 訪客交易營收占比（0.1465 = 14.65%），Executive Overview 的卡片讀這欄：
+    -- 讓讀者知道客戶分析（RFM、Cohort）只涵蓋其餘的營收。Power BI 只做加總，比例在這裡先算
+    round(guest_gross_revenue / nullif(gross_revenue, 0), 4) as guest_gross_revenue_share
 from overall

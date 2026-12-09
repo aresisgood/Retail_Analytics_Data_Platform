@@ -34,11 +34,12 @@ DEFAULT_OUTPUT = PROJECT_ROOT / "docs" / "key-findings.md"
 PEAK_MONTHS = "(9, 10, 11)"
 
 # --- 第 1 題：營收集中度與流失風險（mart_customer_rfm，已識別客戶） ---
+# 名次與十分位在 mart 上（net_revenue_rank、net_revenue_decile），Dashboard 的客戶營收分布讀同兩欄：
+# decile ≤ 2 恰好是名次 ≤ ceil(人數 × 0.2) 的客戶，兩邊的「前 20%」一定是同一群人
 Q1_CUSTOMER_CONCENTRATION = """
     WITH ranked AS (
         SELECT
             *,
-            row_number() OVER (ORDER BY net_revenue DESC, customer_key) AS revenue_rank,
             count(*) OVER () AS customer_total,
             sum(net_revenue) OVER () AS net_total
         FROM marts.mart_customer_rfm
@@ -46,13 +47,12 @@ Q1_CUSTOMER_CONCENTRATION = """
     SELECT
         max(reference_date) AS rfm_reference_date,
         count(*) AS identified_customers_count,
-        count(*) FILTER (WHERE revenue_rank <= ceil(customer_total * 0.2))
-            AS top20_customers_count,
-        sum(net_revenue) FILTER (WHERE revenue_rank <= ceil(customer_total * 0.2))
+        count(*) FILTER (WHERE net_revenue_decile <= 2) AS top20_customers_count,
+        sum(net_revenue) FILTER (WHERE net_revenue_decile <= 2)
             / nullif(max(net_total), 0) AS top20_net_revenue_share,
-        count(*) FILTER (WHERE revenue_rank <= ceil(customer_total * 0.01))
+        count(*) FILTER (WHERE net_revenue_rank <= ceil(customer_total * 0.01))
             AS top1_customers_count,
-        sum(net_revenue) FILTER (WHERE revenue_rank <= ceil(customer_total * 0.01))
+        sum(net_revenue) FILTER (WHERE net_revenue_rank <= ceil(customer_total * 0.01))
             / nullif(max(net_total), 0) AS top1_net_revenue_share,
         count(*) FILTER (WHERE segment = 'VIP') AS vip_count,
         count(*) FILTER (WHERE segment = 'VIP')::numeric / nullif(count(*), 0)

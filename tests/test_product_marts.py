@@ -204,6 +204,11 @@ def test_cancellation_rate_by_product_and_country(warehouse, write_batch, landin
         ("85123A", Decimal("20.00"), Decimal("10.00"), Decimal("0.5000")),
         ("22423", Decimal("20.00"), Decimal("0"), Decimal("0.0000")),
     ]
+    # 淨額給 Top 商品排名用：85123A 淨額 20.00 − 10.00 = 10.00、淨數量 10 − 5 = 5
+    assert warehouse.execute(
+        "SELECT stock_code, net_revenue, cancelled_units, net_units_sold"
+        " FROM marts.mart_product_abc ORDER BY stock_code"
+    ).fetchall() == [("22423", Decimal("20.00"), 0, 4), ("85123A", Decimal("10.00"), 5, 5)]
     # 國家：(10.00 + 3.00) ÷ 40.00 = 0.325
     assert warehouse.execute(
         "SELECT country, cancelled_revenue, cancellation_rate FROM marts.mart_country"

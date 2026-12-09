@@ -49,6 +49,21 @@ models:
       - name: m_score
         description: Net Revenue ≤ 0 的客戶一律為 1，且不參與其他客戶的排名
         data_tests: *rfm_score_tests
+      - name: net_revenue_rank
+        description: Net Revenue 由高到低的名次（1 = 最高），同額依 customer_key
+        data_tests:
+          - unique
+          - not_null
+      - name: net_revenue_decile
+        description: >
+          依 net_revenue_rank 切成 10 組，1 = 營收最高的 10%。前 d 組恰好是名次 ≤ ceil(人數 × d/10) 的客戶，
+          所以 decile ≤ 2 就是 Key Findings 的「前 20% 客戶」。Dashboard 的客戶營收分布讀這欄
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+                quote: false
       - name: rfm_cell
         description: R、F、M 三個分數連在一起，例如 '545'
       - name: segment

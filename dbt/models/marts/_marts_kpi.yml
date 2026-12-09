@@ -20,6 +20,15 @@ models:
         description: 整個月都在資料範圍內。false 的月份不可與其他月份直接比較
         data_tests:
           - not_null
+      - name: month_status
+        description: >
+          is_complete_month 的顯示文字（'Complete month'、'Incomplete month'），
+          Dashboard 月營收趨勢圖的圖例用它把不完整月份標成不同顏色
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: ["Complete month", "Incomplete month"]
       - name: gross_revenue
         description: SUM(fact_sales.sales_amount)，依銷售發生日歸屬。含訪客交易
         data_tests:
@@ -102,6 +111,10 @@ models:
         description: gross_revenue 中來自訪客交易的部分
         data_tests:
           - not_null
+      - name: guest_gross_revenue_share
+        description: >
+          訪客交易營收占比 = guest_gross_revenue ÷ gross_revenue（四捨五入到 4 位）。
+          Executive Overview 用它說明客戶分析（只含已識別客戶）涵蓋了多少營收；沒有銷售時為 NULL
 
   - name: mart_country
     description: >
@@ -213,6 +226,52 @@ models:
         description: gross_revenue ÷ trading_days（四捨五入到 2 位）。不營業（trading_days = 0）為 NULL
       - name: gross_revenue_share
         description: 占同一種切法全體 gross_revenue 的比例（四捨五入到 4 位）
+
+  - name: mart_weekday_hour
+    description: >
+      星期 × 小時的銷售，粒度為一個星期幾的一個小時一列（7 × 24 = 168 列），Dashboard 的時段熱力圖讀這張表。
+      mart_time_patterns 的星期與小時是各自獨立的切法，看不出兩者交叉的「週四 12 點」。
+      每一格都有一列，沒有交易的格子是 0（星期六幾乎不營業）。
+      訂單歸在發票第一列的時間（macros/sales_by_day_hour.sql，與 mart_time_patterns 相同），
+      所以 168 格的訂單數加總 = Orders KPI。只看銷售（含訪客交易）。
+    data_tests:
+      # 粒度：每個星期幾的每個小時只有一列
+      - unique:
+          column_name: "day_of_week || ':' || transaction_hour"
+    columns:
+      - name: day_of_week
+        description: ISO 星期，1 = 週一 … 7 = 週日
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7]
+                quote: false
+      - name: day_name
+        description: 給報表顯示用的名稱，例如 Thursday；Power BI 依 day_of_week 排序
+        data_tests:
+          - not_null
+      - name: transaction_hour
+        description: 0–23，例如 12 = 12:00–12:59
+        data_tests:
+          - not_null
+      - name: hour_label
+        description: 給報表顯示用的名稱，例如 12:00；Power BI 依 transaction_hour 排序
+        data_tests:
+          - not_null
+      - name: gross_revenue
+        description: SUM(sales_amount)。含訪客交易
+        data_tests:
+          - not_null
+      - name: orders
+        description: 不同的銷售發票數，每張發票只算在第一列的那一格
+        data_tests:
+          - not_null
+      - name: units_sold
+        data_tests:
+          - not_null
+      - name: gross_revenue_share
+        description: 占全體 gross_revenue 的比例（四捨五入到 4 位）
 
 unit_tests:
   # 名稱會成為暫存表名，Postgres 限制 63 個字元以內

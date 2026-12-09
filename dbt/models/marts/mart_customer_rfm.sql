@@ -33,6 +33,12 @@
 --
 -- 分群：分數組合對應到五個分群的規則放在 seed rfm_segment_rules（調整規則只改 CSV，不改 SQL）。
 --   每條規則是 R、F、M 各自的分數範圍；一位客戶可能同時符合多條，取 priority 最小的那條。
+--
+-- 營收集中度（Ticket 14，商業問題 1「前 20% 客戶貢獻多少營收」）：
+--   net_revenue_rank：Net Revenue 由高到低的名次，同額依 customer_key，結果可重現。
+--   net_revenue_decile：依名次切成 10 組，1 = 營收最高的 10%。前 d 組恰好是名次 ≤ ceil(人數 × d/10)
+--   的客戶（人數不整除時前面的組多一人），所以「decile ≤ 2」就是 Key Findings 的「前 20% 客戶」。
+--   Power BI 只能加總與篩選，排名和分組必須在這裡先算好。
 
 with reference as (
 
@@ -130,7 +136,9 @@ scored as (
             when net_revenue <= 0 then 1
             -- partition 把 ≤ 0 與 > 0 分開排名；≤ 0 那組的結果被上面的 when 蓋掉
             else {{ rfm_quintile_score('percent_rank() over (partition by net_revenue > 0 order by net_revenue)') }}
-        end as m_score
+        end as m_score,
+        row_number() over (order by net_revenue desc, customer_key) as net_revenue_rank,
+        count(*) over () as customer_count
     from customer_metrics
 
 ),
@@ -160,6 +168,10 @@ select
     scored.r_score,
     scored.f_score,
     scored.m_score,
+    scored.net_revenue_rank,
+    -- 名次 r 落在第 floor((r − 1) × 10 ÷ 人數) + 1 組：前 d 組恰好有 ceil(人數 × d/10) 人
+    cast(floor((scored.net_revenue_rank - 1) * 10.0 / scored.customer_count) + 1 as integer)
+        as net_revenue_decile,
     -- 例如 '545'：Dashboard 上一眼看出三項分數
     concat(scored.r_score, scored.f_score, scored.m_score) as rfm_cell,
     matched_rules.segment

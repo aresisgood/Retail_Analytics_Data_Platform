@@ -122,6 +122,10 @@ def test_monthly_kpis_follow_the_kpi_definitions(warehouse, write_batch, landing
             None,
         ),
     ]
+    # 趨勢圖的圖例：不完整的 2 月要用不同顏色標示
+    assert warehouse.execute(
+        "SELECT month_status FROM marts.mart_kpi_monthly ORDER BY month_start"
+    ).fetchall() == [("Complete month",), ("Complete month",), ("Incomplete month",)]
 
 
 def test_whole_period_kpis_count_each_customer_once(warehouse, write_batch, landing):
@@ -131,7 +135,7 @@ def test_whole_period_kpis_count_each_customer_once(warehouse, write_batch, land
 
     assert warehouse.execute(
         "SELECT first_date, last_date, gross_revenue, cancelled_revenue, net_revenue, orders, aov,"
-        " units_sold, identified_customers, guest_gross_revenue"
+        " units_sold, identified_customers, guest_gross_revenue, guest_gross_revenue_share"
         " FROM marts.mart_kpi_overall"
     ).fetchall() == [
         (
@@ -149,6 +153,8 @@ def test_whole_period_kpis_count_each_customer_once(warehouse, write_batch, land
             # 17850 與 13047：各月相加是 1 + 2 + 1 = 4，全期間同一位客戶只算一次
             2,
             Decimal("2.55"),
+            # 訪客占比 2.55 ÷ 122.40 = 0.02083… → 0.0208
+            Decimal("0.0208"),
         )
     ]
 
@@ -434,3 +440,19 @@ def test_an_invoice_spanning_two_hours_is_one_order_at_its_first_line(
         "SELECT period_value, orders, gross_revenue, units_sold FROM marts.mart_time_patterns"
         " WHERE pattern_type = 'HOUR' AND orders > 0 ORDER BY period_value"
     ).fetchall() == [(8, 1, Decimal("40.80"), 8), (9, 1, Decimal("2.55"), 1)]
+
+    # 星期 × 小時熱力圖用同一個規則：2010-12-01 是週三（ISO 3），整張 536365 在 08 點那一格
+    assert warehouse.execute(
+        "SELECT count(*), sum(orders) FROM marts.mart_weekday_hour"
+    ).fetchone() == (
+        7 * 24,
+        orders_kpi,
+    )
+    assert warehouse.execute(
+        "SELECT day_name, hour_label, orders, gross_revenue, units_sold"
+        " FROM marts.mart_weekday_hour"
+        " WHERE orders > 0 ORDER BY transaction_hour"
+    ).fetchall() == [
+        ("Wednesday", "08:00", 1, Decimal("40.80"), 8),
+        ("Wednesday", "09:00", 1, Decimal("2.55"), 1),
+    ]

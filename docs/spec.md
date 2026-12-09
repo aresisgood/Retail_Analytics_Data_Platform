@@ -189,17 +189,21 @@
        - 粒度一個月一列，月份取自 dim_date（沒有交易的月份也有一列，金額為 0）；另有 `guest_gross_revenue` 揭露訪客營收，客戶數欄位叫 `identified_customers`，名稱即標示母體
        - Ticket 10 決定（作者已確認 2026-12-09）：已識別客戶數 = 當期有銷售明細的客戶（只有取消的客戶不算）；MoM 在本月或上月不完整、或上月 Net 為 0 時為 NULL；AOV 四捨五入到 2 位、MoM 到 4 位
        - 真實資料：最後一個完整月份 2011-11 的 Net Revenue 1,427,124.54、MoM +34.42%；2011-12（只到 12/9）不計算 MoM
+       - `month_status`（Ticket 14）：'Complete month'／'Incomplete month'，月營收趨勢圖的圖例用它把不完整月份另色標示
      - `mart_kpi_overall`（整合審查新增，作者已確認）：全期間 headline KPI，一列。欄位 first_date、last_date、gross_revenue、cancelled_revenue、net_revenue、orders、aov、units_sold、identified_customers、guest_gross_revenue，名稱與 mart_kpi_monthly 相同
        - 為什麼需要它：全期間的已識別客戶數不能由各月相加（同一位客戶會被算好幾次），必須在全部明細上 COUNT(DISTINCT)
        - KPI 算式只寫在 `macros/kpi.sql`（銷售類、取消類、AOV），mart_kpi_monthly、mart_kpi_overall、mart_country 都用它，只差 group by 什麼；report 指令讀這張表
        - singular test `assert_kpi_overall_adds_up_to_monthly`：恰好一列，且可相加的 KPI（Gross、Cancelled、Net、Orders、Units Sold、訪客營收）= 各月加總
+       - `guest_gross_revenue_share`（Ticket 14）：訪客交易營收占比（4 位），Executive Overview 的卡片讀它
      - `mart_customer_rfm`：RFM 分數與分群（Ticket 11）。一位已識別客戶一列：customer_key、customer_id、reference_date、last_purchase_date、recency_days、frequency、net_revenue、r_score、f_score、m_score、rfm_cell、segment
+       - `net_revenue_rank`、`net_revenue_decile`（Ticket 14）：Net Revenue 由高到低的名次，以及依名次切成 10 組（1 = 最高的 10%）。前 d 組恰好是名次 ≤ ceil(人數 × d/10) 的客戶，所以 decile ≤ 2 就是 Key Findings 的「前 20% 客戶」（第 1 題的 SQL 也改讀這兩欄），Dashboard 的客戶營收分布讀同一欄
      - `mart_cohort_retention`：cohort_month、months_since_first、customers、retention_rate（Ticket 11）；另有 activity_month、cohort_size、is_complete_month。沒有人回來的月份也有一列（0%）
      - `mart_repeat_purchase`：各首購月份的 new_customers、repeat_customers、repeat_purchase_rate（Ticket 11）。全體回購率 = SUM(repeat_customers) ÷ SUM(new_customers)
      - `mart_product_abc`：商品累積占比與 ABC 等級
        - 粒度（Ticket 12）：一個有銷售的商品一列，含 gross_revenue、units_sold、orders、gross_revenue_rank、gross_revenue_share、cumulative_gross_revenue_share、abc_class、cancelled_revenue、cancellation_rate；只出現在取消的商品不列入（所以 cancelled_revenue 加總略小於 Cancelled Revenue KPI）。取消率放在這張表（整合審查，作者已確認）：分母是商品的 Gross Revenue，粒度與 ABC 相同，可直接看「A 級商品裡誰的取消率高」
        - 邊界規則（Ticket 12，作者已確認 2026-12-09）：累積占比「含自己」，門檻「含等號」（≤ 0.80 為 A、≤ 0.95 為 B）；同額依 stock_code 排序。占比不四捨五入，避免顯示 0.8000 卻分到 B。第一名商品若自己就超過 A 門檻會是 B，這是依累積占比切線的必然結果
        - 真實資料：4,725 個商品；A 1,029 個（21.8%）貢獻 79.99%，B 1,262 個（26.7%）15.01%，C 2,434 個（51.5%）5.01%
+       - `net_revenue`、`cancelled_units`、`net_units_sold`（Ticket 14）：扣掉取消後的淨額，Dashboard 的 Top 商品用它排名；ABC 仍依 Gross。理由：真實資料的 PAPER CRAFT , LITTLE BIRDIE 一張 80,995 件的訂單 12 分鐘後整筆取消，用 Gross 是營收第 4、數量第 6 名，實際一件也沒賣出
      - `mart_cancellation_analysis`：依原訂單日期重述，只用於分析
        - 粒度（Ticket 12）：一筆取消明細一列（與 fact_cancellations 一對一），含取消日、原訂單（original_invoice_no、original_order_date）、days_to_cancel、天數分組、商品、國家、金額、is_in_warmup_period
        - original_*、days_to_cancel 只有 MATCHED 有值（singular test 把關）；UNMATCHED 在天數分組中自成一組，任何分布圖都看得到它的占比
@@ -209,6 +213,8 @@
        - Ticket 10 決定（作者已確認 2026-12-09）：一張長表，`pattern_type` 為 MONTH_OF_YEAR、ISO_WEEK、DAY_OF_WEEK、HOUR，跨年合併看季節性（逐月趨勢看 mart_kpi_monthly）；只算 Gross Revenue（問的是「客人什麼時候買」）
        - 每個值都有一列，附 `calendar_days`、`trading_days`、`avg_gross_revenue_per_trading_day`：真實資料的星期六有 105 個日曆日、只有 1 個營業日，看得出是「不營業」而不是「業績差」
        - 訂單時間（整合審查，作者已確認）：每張發票歸在「第一列」的日期與小時，營收、件數跟著發票走。來源的時間戳記在明細上，同一張發票可能跨過整點（真實資料的 549245），依明細分組會讓各切法的訂單數加總多於 Orders KPI
+       - 「發票歸在第一列的時間」寫在 macro `sales_by_day_hour`（一天一小時一列），與 mart_weekday_hour 共用
+     - `mart_weekday_hour`（Ticket 14）：星期 × 小時，7 × 24 = 168 列，Product & Sales 頁的時段熱力圖讀這張表。mart_time_patterns 的星期與小時是各自獨立的切法，看不出交叉的「週四 12 點」。每一格都有一列（沒有交易為 0），訂單規則同上，所以 168 格的訂單數加總 = Orders KPI
      - `mart_country`：國家別營收、客戶數、AOV、取消率（cancellation_rate，整合審查新增）
        - Ticket 10 決定（作者已確認 2026-12-09）：國家取交易明細上的國家（讀 fact 的 country，與 mart_cancellation_analysis 同一個欄位），不用 dim_customer 的最新國家，因為訪客交易沒有客戶國家；各國營收加總 = Gross Revenue
    - **incremental 策略**：`fact_sales` 與 `fact_cancellations` 為 incremental model，unique key 為來源列的 `_raw_row_id`（重複列以第一次出現者為準）。每次執行處理「上次處理後新載入的原始列」；dbt 搭配 full-refresh 參數時從 raw 完整重建。
@@ -305,6 +311,7 @@
   - **Customer Analysis**：RFM 分群、Cohort 留存熱力圖、回購率、客戶營收分布、客戶地理分布
   - **Product & Sales Analysis**：ABC 分級、Top 商品、數量、時段熱力圖、取消分析
 - 交付物：`.pbix` 檔、三頁截圖、一個操作 GIF、匯出的 PDF。
+- 實作（Ticket 14）：製作步驟、每張圖的欄位與篩選寫在 `dashboard/README.md`，交付物也放在 `dashboard/`。不寫任何 DAX measure、計算欄或 Power Query 轉換，只用 Sum／計數與視覺效果篩選（含 Top N）；匯入時關閉自動偵測關聯，各分析 mart 彼此獨立。為了做到這點，marts 補了 `month_status`、`guest_gross_revenue_share`、`net_revenue_rank`／`net_revenue_decile`、商品淨額，以及新的 `mart_weekday_hour`（見上方各 mart）。數字核對用 `dashboard/verify.sql`，每段對應一張圖。
 
 ### CI
 

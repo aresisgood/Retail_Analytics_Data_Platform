@@ -113,3 +113,8 @@ def test_rfm_uses_net_revenue_and_segments_from_the_seed(warehouse, write_batch,
         ("13047", DEC_03, 1, 2, Decimal("7.65"), 5, 5, 1, "Loyal"),
         ("17850", DEC_03, 2, 1, Decimal("51.00"), 1, 1, 5, "Lost"),
     ]
+    # 營收集中度：名次依 Net 由高到低；2 人分 10 組，名次 r 在第 floor((r − 1) × 10 ÷ 2) + 1 組
+    assert warehouse.execute(
+        "SELECT customer_id, net_revenue_rank, net_revenue_decile"
+        " FROM marts.mart_customer_rfm ORDER BY net_revenue_rank"
+    ).fetchall() == [("17850", 1, 1), ("13047", 2, 6)]

@@ -10,6 +10,9 @@
 **五個商業問題的 Key Findings 看 [docs/key-findings.md](docs/key-findings.md)**：結論與建議行動寫在模板
 `docs/key-findings.template.md`，數字由 `uv run python -m retail_platform.findings` 從 marts 查詢後填入。
 
+**Power BI Dashboard 的製作步驟看 [dashboard/README.md](dashboard/README.md)**：三頁只讀 marts，不寫 DAX，
+每張圖的數字可用 `dashboard/verify.sql` 對照 SQL 結果。
+
 ## How to Run
 
 主機只需要 Docker，不需要安裝 Python、uv 或 dbt：Pipeline 的執行環境（Python 3.12 + Loader + dbt）

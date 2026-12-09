@@ -99,6 +99,8 @@ select
     cast(extract(year from month_start) as integer) as year,
     cast(extract(month from month_start) as integer) as month,
     is_complete_month,
+    -- 月營收趨勢圖的圖例：不完整月份用不同顏色標示，讀者才不會把 2011-12 看成業績下滑
+    case when is_complete_month then 'Complete month' else 'Incomplete month' end as month_status,
     gross_revenue,
     cancelled_revenue,
     net_revenue,
