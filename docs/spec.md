@@ -179,7 +179,7 @@
        - stock_code 與 invoice_date 不留在 fact，改由 dim_product、dim_date 查；invoice_no 與 country（交易國家）留在 fact（退化維度，整合審查起加入 country：空白 → `Unknown` 的規則只在 `macros/transaction_country.sql`，兩張 fact 共用；既有資料庫需執行一次 `--full-refresh`）
      - `fact_cancellations`：粒度為 cancellation line，含 cancelled_amount（正數）、match_status、matched_sales_key、days_to_cancel（ADR 0004）
        - 欄位（Ticket 06）：raw_row_id、invoice_no、customer_key、product_key、date_key（取消發生日）、country、cancelled_quantity（正數）、unit_price、cancelled_amount、is_guest、match_status、matched_sales_key、days_to_cancel；鍵與 fact_sales 共用同一組 macro
-       - 取消對應規則只寫在 intermediate 的 `int_cancellations_matched`：比的是時間（不只日期；ADR 0004 的決策原文寫「日期」，改比時間是 Proposed（待作者確認）的收緊）、同時間取載入順序較晚者、同一筆銷售可被多筆取消對到
+       - 取消對應規則只寫在 intermediate 的 `int_cancellations_matched`：比的是時間（不只日期；ADR 0004 已確認）、同時間取載入順序較晚者、同一筆銷售可被多筆取消對到
        - `matched_sales_key` = 原訂單銷售明細的 raw_row_id（fact_sales 的 unique key）；`days_to_cancel` 為日曆天，同日取消為 0
        - 真實資料：17,915 列取消，MATCHED 88.54%（金額 93.09%），Cancelled Revenue 716,462.57；同日與晚到取消的分布見 ADR 0004
    - **marts，品質與稽核**：`rejected_transactions`（raw_row_id、invoice_no、stock_code、reason_code、reason_message、source_file、created_at）、`data_quality_flags`、`run_summary_metrics`（由 Pipeline 複製進 `audit.pipeline_run_summary`，見「Run Summary」）
