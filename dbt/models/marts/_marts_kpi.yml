@@ -197,7 +197,9 @@ models:
         data_tests:
           - not_null
       - name: orders
-        description: 不同的銷售發票數。含訪客交易
+        description: >
+          不同的銷售發票數。含訪客交易。每張發票歸在「第一列的時間」（明細可能跨過整點），
+          營收與件數跟著發票走，所以同一種切法的訂單數加總 = Orders KPI
         data_tests:
           - not_null
       - name: units_sold

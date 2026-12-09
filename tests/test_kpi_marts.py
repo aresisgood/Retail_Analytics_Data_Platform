@@ -396,3 +396,41 @@ def test_blank_country_is_unknown_in_every_country_breakdown(warehouse, write_ba
     assert warehouse.execute(
         "SELECT invoice_no, country FROM marts.mart_cancellation_analysis"
     ).fetchall() == [("C536366", "Unknown")]
+
+
+def test_an_invoice_spanning_two_hours_is_one_order_at_its_first_line(
+    warehouse, write_batch, landing
+):
+    write_batch(
+        date(2010, 12, 1),
+        [
+            # 同一張發票 536365 的明細跨過整點：08:59 一列 15.30、09:01 一列 25.50
+            sales_row(
+                invoice="536365", quantity="6", price="2.55", invoice_date="2010-12-01 08:59:00"
+            ),
+            sales_row(
+                invoice="536365",
+                stock_code="22423",
+                quantity="2",
+                price="12.75",
+                invoice_date="2010-12-01 09:01:00",
+            ),
+            # 另一張 09 點的訂單 2.55
+            sales_row(invoice="536366", quantity="1", invoice_date="2010-12-01 09:30:00"),
+        ],
+    )
+
+    run(landing)
+
+    # 每種切法的訂單數加總 = Orders KPI（2 張），不能因為跨整點而變成 3 張
+    (orders_kpi,) = warehouse.execute("SELECT orders FROM marts.mart_kpi_overall").fetchone()
+    assert orders_kpi == 2
+    assert warehouse.execute(
+        "SELECT pattern_type, sum(orders) FROM marts.mart_time_patterns"
+        " GROUP BY pattern_type ORDER BY pattern_type"
+    ).fetchall() == [("DAY_OF_WEEK", 2), ("HOUR", 2), ("ISO_WEEK", 2), ("MONTH_OF_YEAR", 2)]
+    # 整張發票歸在第一列的時間（08 點）：營收與件數跟著訂單走，該時段的客單價才算得對
+    assert warehouse.execute(
+        "SELECT period_value, orders, gross_revenue, units_sold FROM marts.mart_time_patterns"
+        " WHERE pattern_type = 'HOUR' AND orders > 0 ORDER BY period_value"
+    ).fetchall() == [(8, 1, Decimal("40.80"), 8), (9, 1, Decimal("2.55"), 1)]
