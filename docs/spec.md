@@ -206,11 +206,11 @@
        - 作者已確認（2026-12-09）：天數分組為 0（同日）、1、2–7、8–30、31–90、91 天以上（與 ADR 0004 的分布表一致）；國家取自取消明細本身而非 dim_customer（訪客取消也有國家）；資料前 3 個月（dbt 變數）的取消標為 warmup
        - 營運 KPI 一律用 fact_cancellations（依取消發生日），不用這張表
      - `mart_time_patterns`：月、週、星期、時段
-       - Ticket 10 決定（Proposed，待作者確認）：一張長表，`pattern_type` 為 MONTH_OF_YEAR、ISO_WEEK、DAY_OF_WEEK、HOUR，跨年合併看季節性（逐月趨勢看 mart_kpi_monthly）；只算 Gross Revenue（問的是「客人什麼時候買」）
+       - Ticket 10 決定（作者已確認 2026-12-09）：一張長表，`pattern_type` 為 MONTH_OF_YEAR、ISO_WEEK、DAY_OF_WEEK、HOUR，跨年合併看季節性（逐月趨勢看 mart_kpi_monthly）；只算 Gross Revenue（問的是「客人什麼時候買」）
        - 每個值都有一列，附 `calendar_days`、`trading_days`、`avg_gross_revenue_per_trading_day`：真實資料的星期六有 105 個日曆日、只有 1 個營業日，看得出是「不營業」而不是「業績差」
-       - 訂單時間（整合審查，Proposed（待作者確認））：每張發票歸在「第一列」的日期與小時，營收、件數跟著發票走。來源的時間戳記在明細上，同一張發票可能跨過整點（真實資料的 549245），依明細分組會讓各切法的訂單數加總多於 Orders KPI
+       - 訂單時間（整合審查，作者已確認）：每張發票歸在「第一列」的日期與小時，營收、件數跟著發票走。來源的時間戳記在明細上，同一張發票可能跨過整點（真實資料的 549245），依明細分組會讓各切法的訂單數加總多於 Orders KPI
      - `mart_country`：國家別營收、客戶數、AOV、取消率（cancellation_rate，整合審查新增）
-       - Ticket 10 決定（Proposed，待作者確認）：國家取交易明細上的國家（讀 fact 的 country，與 mart_cancellation_analysis 同一個欄位），不用 dim_customer 的最新國家，因為訪客交易沒有客戶國家；各國營收加總 = Gross Revenue
+       - Ticket 10 決定（作者已確認 2026-12-09）：國家取交易明細上的國家（讀 fact 的 country，與 mart_cancellation_analysis 同一個欄位），不用 dim_customer 的最新國家，因為訪客交易沒有客戶國家；各國營收加總 = Gross Revenue
    - **incremental 策略**：`fact_sales` 與 `fact_cancellations` 為 incremental model，unique key 為來源列的 `_raw_row_id`（重複列以第一次出現者為準）。每次執行處理「上次處理後新載入的原始列」；dbt 搭配 full-refresh 參數時從 raw 完整重建。
      - 實作（Ticket 07）：strategy 為 `delete+insert`，raw_row_id 有 unique index；fact 多一欄 `loaded_at`（= `raw._loaded_at`），水位線取 fact 自己的 `max(loaded_at)`，dbt build 中途失敗時下次會自動補處理。
      - 以下範圍（重寫對應結果改變的列、刪除孤兒列、intermediate 每次整張重建）為 Ticket 07 的實作決定，作者已確認（2026-12-09），同步記在 ADR 0003。
