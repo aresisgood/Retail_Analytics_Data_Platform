@@ -187,9 +187,9 @@
    - **marts，分析**：
      - `mart_kpi_monthly`：Gross、Cancelled、Net Revenue、訂單數、已識別客戶數、AOV、Units Sold、MoM，並標示不完整期間
        - 粒度一個月一列，月份取自 dim_date（沒有交易的月份也有一列，金額為 0）；另有 `guest_gross_revenue` 揭露訪客營收，客戶數欄位叫 `identified_customers`，名稱即標示母體
-       - Ticket 10 決定（Proposed，待作者確認）：已識別客戶數 = 當期有銷售明細的客戶（只有取消的客戶不算）；MoM 在本月或上月不完整、或上月 Net 為 0 時為 NULL；AOV 四捨五入到 2 位、MoM 到 4 位
+       - Ticket 10 決定（作者已確認 2026-12-09）：已識別客戶數 = 當期有銷售明細的客戶（只有取消的客戶不算）；MoM 在本月或上月不完整、或上月 Net 為 0 時為 NULL；AOV 四捨五入到 2 位、MoM 到 4 位
        - 真實資料：最後一個完整月份 2011-11 的 Net Revenue 1,427,124.54、MoM +34.42%；2011-12（只到 12/9）不計算 MoM
-     - `mart_kpi_overall`（整合審查新增，Proposed（待作者確認））：全期間 headline KPI，一列。欄位 first_date、last_date、gross_revenue、cancelled_revenue、net_revenue、orders、aov、units_sold、identified_customers、guest_gross_revenue，名稱與 mart_kpi_monthly 相同
+     - `mart_kpi_overall`（整合審查新增，作者已確認）：全期間 headline KPI，一列。欄位 first_date、last_date、gross_revenue、cancelled_revenue、net_revenue、orders、aov、units_sold、identified_customers、guest_gross_revenue，名稱與 mart_kpi_monthly 相同
        - 為什麼需要它：全期間的已識別客戶數不能由各月相加（同一位客戶會被算好幾次），必須在全部明細上 COUNT(DISTINCT)
        - KPI 算式只寫在 `macros/kpi.sql`（銷售類、取消類、AOV），mart_kpi_monthly、mart_kpi_overall、mart_country 都用它，只差 group by 什麼；report 指令讀這張表
        - singular test `assert_kpi_overall_adds_up_to_monthly`：恰好一列，且可相加的 KPI（Gross、Cancelled、Net、Orders、Units Sold、訪客營收）= 各月加總
@@ -238,7 +238,7 @@
 | Units Sold | SUM(fact_sales.quantity) | 含訪客交易 |
 | Unique Customers | COUNT(DISTINCT customer_id) | 僅已識別客戶 |
 | MoM Growth | (本月 Net − 上月 Net) ÷ 上月 Net | 不完整月份不計算 |
-| Cancellation Rate | Cancelled Revenue ÷ Gross Revenue（四捨五入到 4 位，mart_product_abc、mart_country；整合審查新增，Proposed（待作者確認）） | 含訪客交易 |
+| Cancellation Rate | Cancelled Revenue ÷ Gross Revenue（四捨五入到 4 位，mart_product_abc、mart_country；整合審查新增，作者已確認） | 含訪客交易 |
 | Repeat Purchase Rate | 訂單數 ≥ 2 的客戶 ÷ 已識別客戶數 | 僅已識別客戶 |
 
 - RFM：Recency 為參考日減去最後購買日，Frequency 為不同訂單數，Monetary 為客戶的 Net Revenue。三項各以五分位給 1–5 分，再依 seed 規則對應到五個分群。門檻依資料分布決定，不手寫固定數值。
