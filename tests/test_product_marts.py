@@ -9,14 +9,12 @@
 
 from __future__ import annotations
 
-from datetime import date
 from decimal import Decimal
 
 from conftest import sales_row
+from helpers import DEC_01, DEC_03
 
 from retail_platform.pipeline import run
-
-DEC_01 = date(2010, 12, 1)
 
 
 def product_abc(conn) -> list[tuple]:
@@ -88,7 +86,7 @@ def test_cancellations_are_restated_to_the_original_order_date(warehouse, write_
         ],
     )
     write_batch(
-        date(2010, 12, 3),
+        DEC_03,
         [
             # 晚到取消：重述回 12/1 的原訂單 536365
             sales_row(
@@ -123,7 +121,7 @@ def test_cancellations_are_restated_to_the_original_order_date(warehouse, write_
 
     run(landing)
 
-    dec_03 = date(2010, 12, 3)
+    dec_03 = DEC_03
     assert cancellation_analysis(warehouse) == [
         (
             "C536371",

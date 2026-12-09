@@ -7,16 +7,13 @@ DAG 本身只負責排程、retry 與把上一步的結果交給下一步（ADR 
 from __future__ import annotations
 
 import json
-from datetime import date
 
 import pytest
 from conftest import DBT_SCHEMAS, LOADER_SCHEMAS, sales_row
+from helpers import DEC_01, DEC_02, DEC_03, run_summaries, snapshot_marts
 
 from retail_platform import daily, pipeline
 from retail_platform.pipeline import PipelineError
-
-DEC_01 = date(2010, 12, 1)
-DEC_02 = date(2010, 12, 2)
 
 
 def raw_files(conn) -> list[str]:
@@ -64,11 +61,18 @@ def run_day_like_the_dag(landing, day) -> None:
     daily.record_day(day_load)
 
 
+SUMMARY_COLUMNS = (
+    "status",
+    "message",
+    "files_loaded",
+    "files_failed",
+    "files_skipped",
+    "input_rows",
+)
+
+
 def summaries(conn) -> list[tuple]:
-    return conn.execute(
-        "SELECT status, message, files_loaded, files_failed, files_skipped, input_rows"
-        " FROM audit.pipeline_run_summary ORDER BY run_id"
-    ).fetchall()
+    return [tuple(row.values()) for row in run_summaries(conn, SUMMARY_COLUMNS)]
 
 
 def test_each_day_appends_its_own_run_summary(warehouse, write_batch, landing):
@@ -147,21 +151,11 @@ def test_loading_a_day_without_a_batch_file_fails(warehouse, landing):
 
 
 # 載入 raw 的時間：兩種跑法載入的時刻本來就不同，比對時排除（其他每一欄都要相同）
-LOAD_TIME_COLUMNS = ["loaded_at", "created_at"]
+LOAD_TIME_COLUMNS = ("loaded_at", "created_at")
 
 
 def snapshot_marts_without_load_times(conn) -> dict[str, list[tuple]]:
-    tables = conn.execute(
-        "SELECT table_name, string_agg(quote_ident(column_name), ', ' ORDER BY ordinal_position)"
-        " FROM information_schema.columns"
-        " WHERE table_schema = 'marts' AND NOT (column_name = ANY(%s))"
-        " GROUP BY table_name ORDER BY table_name",
-        (LOAD_TIME_COLUMNS,),
-    ).fetchall()
-    return {
-        table: sorted(conn.execute(f"SELECT {columns} FROM marts.{table}").fetchall(), key=repr)
-        for table, columns in tables
-    }
+    return snapshot_marts(conn, exclude_columns=LOAD_TIME_COLUMNS)
 
 
 def test_replaying_day_by_day_equals_one_pipeline_run(warehouse, write_batch, landing):
@@ -176,7 +170,7 @@ def test_replaying_day_by_day_equals_one_pipeline_run(warehouse, write_batch, la
     )
     # 12/02 沒有批次檔（沒有交易的日子）；12/03 的取消要對到 12/01 的銷售（跨檔案）
     write_batch(
-        date(2010, 12, 3),
+        DEC_03,
         [
             sales_row(invoice="536600", stock_code="22423", invoice_date="2010-12-03 10:00:00"),
             sales_row(
@@ -189,7 +183,7 @@ def test_replaying_day_by_day_equals_one_pipeline_run(warehouse, write_batch, la
         ],
     )
 
-    for day in (DEC_01, DEC_02, date(2010, 12, 3)):
+    for day in (DEC_01, DEC_02, DEC_03):
         run_day_like_the_dag(landing, day)
     replayed = snapshot_marts_without_load_times(warehouse)
 

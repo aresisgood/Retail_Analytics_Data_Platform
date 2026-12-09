@@ -11,11 +11,10 @@ from datetime import date
 from decimal import Decimal
 
 from conftest import sales_row
+from helpers import DEC_01, DEC_02, DEC_03
 
 from retail_platform.pipeline import run
 
-DEC_01 = date(2010, 12, 1)
-DEC_02 = date(2010, 12, 2)
 JAN_15 = date(2011, 1, 15)
 
 
@@ -111,6 +110,6 @@ def test_rfm_uses_net_revenue_and_segments_from_the_seed(warehouse, write_batch,
         " r_score, f_score, m_score, segment"
         " FROM marts.mart_customer_rfm ORDER BY customer_id"
     ).fetchall() == [
-        ("13047", date(2010, 12, 3), 1, 2, Decimal("7.65"), 5, 5, 1, "Loyal"),
-        ("17850", date(2010, 12, 3), 2, 1, Decimal("51.00"), 1, 1, 5, "Lost"),
+        ("13047", DEC_03, 1, 2, Decimal("7.65"), 5, 5, 1, "Loyal"),
+        ("17850", DEC_03, 2, 1, Decimal("51.00"), 1, 1, 5, "Lost"),
     ]

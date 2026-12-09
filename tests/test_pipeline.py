@@ -9,11 +9,9 @@ from datetime import date
 from decimal import Decimal
 
 from conftest import sales_row
+from helpers import DEC_01, DEC_02, DEC_03
 
 from retail_platform.pipeline import run
-
-DEC_01 = date(2010, 12, 1)
-DEC_02 = date(2010, 12, 2)
 
 
 def fact_sales(conn) -> list[tuple]:
@@ -309,7 +307,7 @@ def test_cancellations_are_matched_to_their_original_sales_line(warehouse, write
         ],
     )
     write_batch(
-        date(2010, 12, 3),
+        DEC_03,
         [
             # 晚到取消：兩天後的批次檔才出現，對到 12/1 的 536365
             sales_row(

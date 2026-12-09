@@ -13,33 +13,14 @@ ADR 0003 的承諾是「重跑不會讓結果變」。這裡用三種方式驗�
 
 from __future__ import annotations
 
-from datetime import date
 from decimal import Decimal
 
 from conftest import sales_row
+from helpers import DEC_01, DEC_02, DEC_03, snapshot_marts
 
 from retail_platform.pipeline import run
 
-DEC_01 = date(2010, 12, 1)
-DEC_02 = date(2010, 12, 2)
-DEC_03 = date(2010, 12, 3)
 DEC_01_FILE = "retail_2010-12-01.csv"
-
-
-def snapshot_marts(conn) -> dict[str, list[tuple]]:
-    """marts schema 每一張表的完整內容（每一欄、每一列），排序後才能直接比對。"""
-    tables = [
-        name
-        for (name,) in conn.execute(
-            "SELECT table_name FROM information_schema.tables"
-            " WHERE table_schema = 'marts' ORDER BY table_name"
-        ).fetchall()
-    ]
-    # 用 repr 排序：欄位裡有 NULL（None）時，tuple 之間無法直接比大小
-    return {
-        table: sorted(conn.execute(f"SELECT * FROM marts.{table}").fetchall(), key=repr)
-        for table in tables
-    }
 
 
 def assert_incremental_equals_full_refresh(conn, landing) -> None:

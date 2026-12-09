@@ -6,17 +6,14 @@ Run Summary 是 README 數字的唯一來源（CONTEXT.md），所以這裡的�
 
 from __future__ import annotations
 
-from datetime import date
 from decimal import Decimal
 
 import pytest
 from conftest import sales_row
+from helpers import DEC_01, DEC_02, DEC_03, run_summaries
 
 from retail_platform import pipeline, report
 from retail_platform.pipeline import PipelineError, run
-
-DEC_01 = date(2010, 12, 1)
-DEC_02 = date(2010, 12, 2)
 
 SUMMARY_COLUMNS = (
     "status",
@@ -38,13 +35,6 @@ SUMMARY_COLUMNS = (
     "cancellation_matched_ratio",
     "guest_revenue_share",
 )
-
-
-def run_summaries(conn) -> list[dict]:
-    rows = conn.execute(
-        f"SELECT {', '.join(SUMMARY_COLUMNS)} FROM audit.pipeline_run_summary ORDER BY run_id"
-    ).fetchall()
-    return [dict(zip(SUMMARY_COLUMNS, row, strict=True)) for row in rows]
 
 
 def write_one_of_each_destination(write_batch) -> None:
@@ -97,7 +87,7 @@ def test_a_pipeline_run_appends_one_run_summary(warehouse, write_batch, landing)
 
     run(landing)
 
-    assert run_summaries(warehouse) == [
+    assert run_summaries(warehouse, SUMMARY_COLUMNS) == [
         {
             "status": "SUCCESS",
             "files_loaded": 2,
@@ -129,7 +119,7 @@ def test_input_rows_equal_the_sum_of_every_destination(warehouse, write_batch, l
 
     run(landing)
 
-    (summary,) = run_summaries(warehouse)
+    (summary,) = run_summaries(warehouse, SUMMARY_COLUMNS)
     # 每一列原始列剛好一個去向：銷售、取消、或拒絕（各原因碼）
     assert summary["input_rows"] == (
         summary["accepted_sales_lines"] + summary["cancellation_lines"] + summary["rejected_rows"]
@@ -144,14 +134,14 @@ def test_input_rows_equal_the_sum_of_every_destination(warehouse, write_batch, l
 def test_every_run_appends_a_new_row_and_keeps_the_old_ones(warehouse, write_batch, landing):
     write_batch(DEC_01, [sales_row(invoice="536365")])
     run(landing)
-    (first,) = run_summaries(warehouse)
+    (first,) = run_summaries(warehouse, SUMMARY_COLUMNS)
 
     # 第二次：12/01 沒變（跳過）、12/02 是新檔、12/03 表頭錯誤（整檔不載入）
     write_batch(DEC_02, [sales_row(invoice="536600", invoice_date="2010-12-02 09:00:00")])
-    write_batch(date(2010, 12, 3), [sales_row()], header=["Invoice", "StockCode"])
+    write_batch(DEC_03, [sales_row()], header=["Invoice", "StockCode"])
     run(landing)
 
-    old, new = run_summaries(warehouse)
+    old, new = run_summaries(warehouse, SUMMARY_COLUMNS)
     assert old == first  # append-only：舊的一列不會被改寫
     assert (new["files_loaded"], new["files_failed"], new["files_skipped"]) == (1, 1, 1)
     # 列數是「跑完後整個倉儲」的狀態，不是這次新增的列數
@@ -168,7 +158,7 @@ def test_a_failed_run_is_recorded_without_statistics(
     with pytest.raises(PipelineError):
         run(landing)
 
-    (summary,) = run_summaries(warehouse)
+    (summary,) = run_summaries(warehouse, SUMMARY_COLUMNS)
     assert (summary["status"], summary["files_loaded"]) == ("FAILED", 1)
     # marts 可能是上一次的舊資料，失敗的那次不能拿它當統計
     assert summary["input_rows"] is None

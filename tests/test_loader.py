@@ -11,12 +11,10 @@ from datetime import date
 
 import pytest
 from conftest import reset_loader_schemas, sales_row
+from helpers import DEC_01, DEC_02, DEC_03
 
 from retail_platform.loader import load, status
 from retail_platform.source_schema import SOURCE_HEADER
-
-DEC_01 = date(2010, 12, 1)
-DEC_02 = date(2010, 12, 2)
 
 SOURCE_COLUMNS = ", ".join(f'"{c}"' for c in SOURCE_HEADER)
 
@@ -350,7 +348,7 @@ def test_date_range_only_processes_files_within_it(warehouse, write_batch, landi
     for day in (1, 2, 3, 4):
         write_batch(date(2010, 12, day), [sales_row()])
 
-    results = load(landing, date_range=(date(2010, 12, 2), date(2010, 12, 3)))
+    results = load(landing, date_range=(DEC_02, DEC_03))
 
     in_range = ["retail_2010-12-02.csv", "retail_2010-12-03.csv"]  # 頭尾兩天都包含
     assert [r.source_file for r in results] == in_range
