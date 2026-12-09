@@ -126,6 +126,10 @@ models:
         description: gross_revenue − cancelled_revenue。含訪客交易
         data_tests:
           - not_null
+      - name: cancellation_rate
+        description: >
+          取消率 = cancelled_revenue ÷ gross_revenue（四捨五入到 4 位），與 mart_product_abc 同一個算式
+          （macros/kpi.sql）。只有取消、沒有銷售的國家為 NULL
       - name: orders
         description: 不同的銷售發票數。含訪客交易
         data_tests:

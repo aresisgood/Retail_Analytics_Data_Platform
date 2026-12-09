@@ -174,3 +174,39 @@ def test_cancellations_are_restated_to_the_original_order_date(warehouse, write_
             Decimal("12.75"),
         ),
     ]
+
+
+def test_cancellation_rate_by_product_and_country(warehouse, write_batch, landing):
+    write_batch(
+        DEC_01,
+        [
+            # 85123A：賣 10 × 2.00 = 20.00，取消 5 × 2.00 = 10.00
+            sales_row(invoice="536365", stock_code="85123A", quantity="10", price="2.00"),
+            sales_row(
+                invoice="C536366",
+                stock_code="85123A",
+                quantity="-5",
+                price="2.00",
+                invoice_date="2010-12-01 09:00:00",
+            ),
+            # 22423：賣 4 × 5.00 = 20.00，沒有取消
+            sales_row(invoice="536367", stock_code="22423", quantity="4", price="5.00"),
+            # 71053：只有取消 1 × 3.00（原訂單早於資料起始日），沒有銷售，談不上取消率
+            sales_row(invoice="C536368", stock_code="71053", quantity="-1", price="3.00"),
+        ],
+    )
+
+    run(landing)
+
+    # 取消率 = Cancelled Revenue ÷ Gross Revenue（四捨五入到 4 位），Power BI 只排序、不自己除
+    assert warehouse.execute(
+        "SELECT stock_code, gross_revenue, cancelled_revenue, cancellation_rate"
+        " FROM marts.mart_product_abc ORDER BY cancellation_rate DESC, stock_code"
+    ).fetchall() == [
+        ("85123A", Decimal("20.00"), Decimal("10.00"), Decimal("0.5000")),
+        ("22423", Decimal("20.00"), Decimal("0"), Decimal("0.0000")),
+    ]
+    # 國家：(10.00 + 3.00) ÷ 40.00 = 0.325
+    assert warehouse.execute(
+        "SELECT country, cancelled_revenue, cancellation_rate FROM marts.mart_country"
+    ).fetchall() == [("United Kingdom", Decimal("13.00"), Decimal("0.3250"))]

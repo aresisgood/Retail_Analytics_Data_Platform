@@ -24,6 +24,13 @@
     sum({{ cancellations }}.cancelled_amount) as cancelled_revenue
 {%- endmacro %}
 
+{#- 取消率 = Cancelled Revenue ÷ Gross Revenue，四捨五入到 4 位（0.0365 = 3.65%）。
+    商業問題 4「取消率最高的商品與國家」；Power BI 只能加總與篩選，比例必須在 mart 先算好
+    （比例不能加總：兩個商品的取消率相加沒有意義）。沒有銷售時為 NULL（分母為 0，不是 0%）。 -#}
+{% macro kpi_cancellation_rate(cancelled_revenue='cancelled_revenue', gross_revenue='gross_revenue') -%}
+    round({{ cancelled_revenue }} / nullif({{ gross_revenue }}, 0), 4)
+{%- endmacro %}
+
 {#- AOV = Gross Revenue ÷ Orders，四捨五入到 2 位。沒有訂單時為 NULL（0 元客單價是錯的資訊）。 -#}
 {% macro kpi_aov(gross_revenue='gross_revenue', orders='orders') -%}
     round({{ gross_revenue }} / nullif({{ orders }}, 0), 2)

@@ -66,6 +66,7 @@ select
     gross_revenue,
     cancelled_revenue,
     gross_revenue - cancelled_revenue as net_revenue,
+    {{ kpi_cancellation_rate('cancelled_revenue', 'gross_revenue') }} as cancellation_rate,
     orders,
     {{ kpi_aov('gross_revenue', 'orders') }} as aov,
     units_sold,

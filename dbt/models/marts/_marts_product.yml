@@ -43,6 +43,18 @@ models:
           - accepted_values:
               arguments:
                 values: ["A", "B", "C"]
+      - name: cancelled_revenue
+        description: >
+          這個商品的 SUM(fact_cancellations.cancelled_amount)（全期間，含訪客取消），沒有取消為 0。
+          只有取消、沒有銷售的商品不在這張表，所以加總略小於 Cancelled Revenue KPI
+        data_tests:
+          - not_null
+      - name: cancellation_rate
+        description: >
+          取消率 = cancelled_revenue ÷ gross_revenue（四捨五入到 4 位），與 mart_country 同一個算式
+          （macros/kpi.sql）。銷售額很小的商品一筆取消就會很高，排名時請搭配 gross_revenue 或 abc_class 篩選
+        data_tests:
+          - not_null
 
   - name: mart_cancellation_analysis
     description: >
@@ -122,6 +134,10 @@ unit_tests:
           # 刻意讓 10005 的列先出現：先後由 stock_code 決定，不是由資料順序決定
           - {raw_row_id: "f.csv:5", invoice_no: "3", product_key: "k5", quantity: 5, sales_amount: 50}
           - {raw_row_id: "f.csv:6", invoice_no: "3", product_key: "k4", quantity: 5, sales_amount: 50}
+      # 取消不影響 ABC（ABC 只看 Gross Revenue）
+      - input: ref('fact_cancellations')
+        rows:
+          - {raw_row_id: "c.csv:1", product_key: "k1", cancelled_amount: 400}
       - input: ref('dim_product')
         rows:
           - {product_key: "k1", stock_code: "10001"}
@@ -158,6 +174,8 @@ unit_tests:
           - {raw_row_id: "f.csv:3", invoice_no: "1", product_key: "k2", quantity: 3, sales_amount: 300}
           - {raw_row_id: "f.csv:4", invoice_no: "1", product_key: "k3", quantity: 1, sales_amount: 100}
           - {raw_row_id: "f.csv:5", invoice_no: "3", product_key: "k4", quantity: 10, sales_amount: 100}
+      - input: ref('fact_cancellations')
+        rows: []
       - input: ref('dim_product')
         rows:
           - {product_key: "k1", stock_code: "10001"}

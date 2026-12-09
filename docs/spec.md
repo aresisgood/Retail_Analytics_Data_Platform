@@ -197,7 +197,7 @@
      - `mart_cohort_retention`：cohort_month、months_since_first、customers、retention_rate（Ticket 11）；另有 activity_month、cohort_size、is_complete_month。沒有人回來的月份也有一列（0%）
      - `mart_repeat_purchase`：各首購月份的 new_customers、repeat_customers、repeat_purchase_rate（Ticket 11）。全體回購率 = SUM(repeat_customers) ÷ SUM(new_customers)
      - `mart_product_abc`：商品累積占比與 ABC 等級
-       - 粒度（Ticket 12）：一個有銷售的商品一列，含 gross_revenue、units_sold、orders、gross_revenue_rank、gross_revenue_share、cumulative_gross_revenue_share、abc_class；只出現在取消的商品不列入
+       - 粒度（Ticket 12）：一個有銷售的商品一列，含 gross_revenue、units_sold、orders、gross_revenue_rank、gross_revenue_share、cumulative_gross_revenue_share、abc_class、cancelled_revenue、cancellation_rate；只出現在取消的商品不列入（所以 cancelled_revenue 加總略小於 Cancelled Revenue KPI）。取消率放在這張表（整合審查，Proposed（待作者確認））：分母是商品的 Gross Revenue，粒度與 ABC 相同，可直接看「A 級商品裡誰的取消率高」
        - 邊界規則（Ticket 12，Proposed（待作者確認））：累積占比「含自己」，門檻「含等號」（≤ 0.80 為 A、≤ 0.95 為 B）；同額依 stock_code 排序。占比不四捨五入，避免顯示 0.8000 卻分到 B。第一名商品若自己就超過 A 門檻會是 B，這是依累積占比切線的必然結果
        - 真實資料：4,725 個商品；A 1,029 個（21.8%）貢獻 79.99%，B 1,262 個（26.7%）15.01%，C 2,434 個（51.5%）5.01%
      - `mart_cancellation_analysis`：依原訂單日期重述，只用於分析
@@ -209,7 +209,7 @@
        - Ticket 10 決定（Proposed，待作者確認）：一張長表，`pattern_type` 為 MONTH_OF_YEAR、ISO_WEEK、DAY_OF_WEEK、HOUR，跨年合併看季節性（逐月趨勢看 mart_kpi_monthly）；只算 Gross Revenue（問的是「客人什麼時候買」）
        - 每個值都有一列，附 `calendar_days`、`trading_days`、`avg_gross_revenue_per_trading_day`：真實資料的星期六有 105 個日曆日、只有 1 個營業日，看得出是「不營業」而不是「業績差」
        - 訂單時間（整合審查，Proposed（待作者確認））：每張發票歸在「第一列」的日期與小時，營收、件數跟著發票走。來源的時間戳記在明細上，同一張發票可能跨過整點（真實資料的 549245），依明細分組會讓各切法的訂單數加總多於 Orders KPI
-     - `mart_country`：國家別營收、客戶數、AOV
+     - `mart_country`：國家別營收、客戶數、AOV、取消率（cancellation_rate，整合審查新增）
        - Ticket 10 決定（Proposed，待作者確認）：國家取交易明細上的國家（讀 fact 的 country，與 mart_cancellation_analysis 同一個欄位），不用 dim_customer 的最新國家，因為訪客交易沒有客戶國家；各國營收加總 = Gross Revenue
    - **incremental 策略**：`fact_sales` 與 `fact_cancellations` 為 incremental model，unique key 為來源列的 `_raw_row_id`（重複列以第一次出現者為準）。每次執行處理「上次處理後新載入的原始列」；dbt 搭配 full-refresh 參數時從 raw 完整重建。
      - 實作（Ticket 07）：strategy 為 `delete+insert`，raw_row_id 有 unique index；fact 多一欄 `loaded_at`（= `raw._loaded_at`），水位線取 fact 自己的 `max(loaded_at)`，dbt build 中途失敗時下次會自動補處理。
@@ -236,6 +236,7 @@
 | Units Sold | SUM(fact_sales.quantity) | 含訪客交易 |
 | Unique Customers | COUNT(DISTINCT customer_id) | 僅已識別客戶 |
 | MoM Growth | (本月 Net − 上月 Net) ÷ 上月 Net | 不完整月份不計算 |
+| Cancellation Rate | Cancelled Revenue ÷ Gross Revenue（四捨五入到 4 位，mart_product_abc、mart_country；整合審查新增，Proposed（待作者確認）） | 含訪客交易 |
 | Repeat Purchase Rate | 訂單數 ≥ 2 的客戶 ÷ 已識別客戶數 | 僅已識別客戶 |
 
 - RFM：Recency 為參考日減去最後購買日，Frequency 為不同訂單數，Monetary 為客戶的 Net Revenue。三項各以五分位給 1–5 分，再依 seed 規則對應到五個分群。門檻依資料分布決定，不手寫固定數值。
