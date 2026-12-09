@@ -197,7 +197,7 @@
      - `mart_cohort_retention`：cohort_month、months_since_first、customers、retention_rate（Ticket 11）；另有 activity_month、cohort_size、is_complete_month。沒有人回來的月份也有一列（0%）
      - `mart_repeat_purchase`：各首購月份的 new_customers、repeat_customers、repeat_purchase_rate（Ticket 11）。全體回購率 = SUM(repeat_customers) ÷ SUM(new_customers)
      - `mart_product_abc`：商品累積占比與 ABC 等級
-       - 粒度（Ticket 12）：一個有銷售的商品一列，含 gross_revenue、units_sold、orders、gross_revenue_rank、gross_revenue_share、cumulative_gross_revenue_share、abc_class、cancelled_revenue、cancellation_rate；只出現在取消的商品不列入（所以 cancelled_revenue 加總略小於 Cancelled Revenue KPI）。取消率放在這張表（整合審查，Proposed（待作者確認））：分母是商品的 Gross Revenue，粒度與 ABC 相同，可直接看「A 級商品裡誰的取消率高」
+       - 粒度（Ticket 12）：一個有銷售的商品一列，含 gross_revenue、units_sold、orders、gross_revenue_rank、gross_revenue_share、cumulative_gross_revenue_share、abc_class、cancelled_revenue、cancellation_rate；只出現在取消的商品不列入（所以 cancelled_revenue 加總略小於 Cancelled Revenue KPI）。取消率放在這張表（整合審查，作者已確認）：分母是商品的 Gross Revenue，粒度與 ABC 相同，可直接看「A 級商品裡誰的取消率高」
        - 邊界規則（Ticket 12，Proposed（待作者確認））：累積占比「含自己」，門檻「含等號」（≤ 0.80 為 A、≤ 0.95 為 B）；同額依 stock_code 排序。占比不四捨五入，避免顯示 0.8000 卻分到 B。第一名商品若自己就超過 A 門檻會是 B，這是依累積占比切線的必然結果
        - 真實資料：4,725 個商品；A 1,029 個（21.8%）貢獻 79.99%，B 1,262 個（26.7%）15.01%，C 2,434 個（51.5%）5.01%
      - `mart_cancellation_analysis`：依原訂單日期重述，只用於分析
