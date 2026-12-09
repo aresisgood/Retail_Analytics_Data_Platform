@@ -71,7 +71,7 @@ select
     units_sold,
     identified_customers,
     guest_gross_revenue,
-    round(gross_revenue / nullif(sum(gross_revenue) over (), 0), 4) as share_of_gross_revenue,
+    round(gross_revenue / nullif(sum(gross_revenue) over (), 0), 4) as gross_revenue_share,
     -- 名次相同時以國名排序，讓結果每次重建都一樣
     cast(row_number() over (order by gross_revenue desc, country) as integer) as gross_revenue_rank
 from by_country

@@ -18,7 +18,7 @@ with customer_orders as (
 
     select
         customer_key,
-        count(distinct invoice_no) as order_count
+        count(distinct invoice_no) as orders
     from {{ ref('fact_sales') }}
     where not is_guest
     group by customer_key
@@ -30,7 +30,7 @@ identified_customers as (
     select
         dim_customer.customer_key,
         cast({{ dbt.date_trunc('month', 'dim_customer.first_purchase_date') }} as date) as cohort_month,
-        customer_orders.order_count >= 2 as is_repeat_customer
+        customer_orders.orders >= 2 as is_repeat_customer
     from {{ ref('dim_customer') }} as dim_customer
     inner join customer_orders
         on dim_customer.customer_key = customer_orders.customer_key

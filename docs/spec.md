@@ -197,7 +197,7 @@
      - `mart_cohort_retention`：cohort_month、months_since_first、customers、retention_rate（Ticket 11）；另有 activity_month、cohort_size、is_complete_month。沒有人回來的月份也有一列（0%）
      - `mart_repeat_purchase`：各首購月份的 new_customers、repeat_customers、repeat_purchase_rate（Ticket 11）。全體回購率 = SUM(repeat_customers) ÷ SUM(new_customers)
      - `mart_product_abc`：商品累積占比與 ABC 等級
-       - 粒度（Ticket 12）：一個有銷售的商品一列，含 gross_revenue、units_sold、order_count、revenue_rank、revenue_share、cumulative_revenue_share、abc_class；只出現在取消的商品不列入
+       - 粒度（Ticket 12）：一個有銷售的商品一列，含 gross_revenue、units_sold、orders、gross_revenue_rank、gross_revenue_share、cumulative_gross_revenue_share、abc_class；只出現在取消的商品不列入
        - 邊界規則（Ticket 12，Proposed（待作者確認））：累積占比「含自己」，門檻「含等號」（≤ 0.80 為 A、≤ 0.95 為 B）；同額依 stock_code 排序。占比不四捨五入，避免顯示 0.8000 卻分到 B。第一名商品若自己就超過 A 門檻會是 B，這是依累積占比切線的必然結果
        - 真實資料：4,725 個商品；A 1,029 個（21.8%）貢獻 79.99%，B 1,262 個（26.7%）15.01%，C 2,434 個（51.5%）5.01%
      - `mart_cancellation_analysis`：依原訂單日期重述，只用於分析
@@ -272,7 +272,7 @@
   - **dbt 算、Python 寫**：統計規則寫在 dbt 模型 `marts.run_summary_metrics`（一列，與 marts 同口徑、有 lineage 與 data test）；Pipeline 在 `dbt build` 之後由 `run_summary.record()` 把那一列複製進 `audit.pipeline_run_summary`。不讓 dbt 直接寫 audit 表，因為稽核紀錄必須 append-only（同 Load Log）：dbt 的表每次 build 重建、`--full-refresh` 連 incremental 表也會清空；dbt build 失敗時 dbt 也沒機會寫入。
   - **失敗也留一列**：dbt build 失敗時寫入 status = FAILED 與 message（錯誤原因），統計欄位為 NULL（marts 可能是上一次的舊資料），然後照常丟出 PipelineError。所以每次 Pipeline Run 恰好一列。
   - **檔案數是「這一次」，列數是「跑完後的累計」**：files_loaded／files_failed／files_skipped 描述本次 Loader 做了什麼；列數與比例描述本次執行後整個倉儲的狀態（README 引用的是整份資料集的數字），兩次之間的差就是新增的部分。
-  - 欄位：run_id、started_at、finished_at、status、message、files_loaded、files_failed、files_skipped、input_rows、accepted_sales_lines、cancellation_lines、rejected_rows、`rejected_<原因碼>`（7 個 dbt 原因碼各一欄，方便畫趨勢）、missing_customer_rows、cancellation_matched_ratio（列數）、cancellation_matched_amount_ratio（金額）、guest_revenue_share。比例存 0–1 的 numeric（6 位小數），分母為 0 時為 NULL。Duplicate Rows 即 `rejected_duplicate_record`（重複列一律拒絕），不另存一欄。
+  - 欄位：run_id、started_at、finished_at、status、message、files_loaded、files_failed、files_skipped、input_rows、accepted_sales_lines、cancellation_lines、rejected_rows、`rejected_<原因碼>`（7 個 dbt 原因碼各一欄，方便畫趨勢）、missing_customer_rows、cancellation_matched_ratio（列數）、cancellation_matched_amount_ratio（金額）、guest_revenue_share（= marts 的 guest_gross_revenue ÷ gross_revenue；Run Summary 沿用本 spec 的欄位名，marts 統一用 `gross_revenue_*`、`orders` 的命名）。比例存 0–1 的 numeric（6 位小數），分母為 0 時為 NULL。Duplicate Rows 即 `rejected_duplicate_record`（重複列一律拒絕），不另存一欄。
   - **Input Rows = 銷售 + 取消 + 拒絕**：input_rows 取 raw 的列數，其他取 marts 的實際列數，所以等式能抓到「列在進 mart 時掉了或重複了」；由 singular test `assert_run_summary_rows_add_up` 把關（失敗 → 該次 Run 記為 FAILED）。
   - 報表指令：`uv run python -m retail_platform.report [--output docs/run-summary.md]`，匯出最新一筆 SUCCESS 的 Run Summary 與 headline KPI（Gross／Cancelled／Net Revenue、Orders、AOV、Units Sold、Unique Customers、資料期間）。KPI 讀 `marts.mart_kpi_overall`（整合審查新增，全期間一列；與 mart_kpi_monthly、mart_country 共用 `macros/kpi.sql` 的算式），報表本身不算任何 KPI。最新一次 Pipeline Run 若為 FAILED，Markdown 開頭會先寫出失敗的 run_id 與原因，說明下方統計是更早那次成功的結果、marts 可能不是最新（Proposed（待作者確認））。
 

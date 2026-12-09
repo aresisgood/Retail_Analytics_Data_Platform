@@ -203,7 +203,7 @@ def test_country_mart_uses_the_country_on_each_transaction(warehouse, write_batc
 
     assert warehouse.execute(
         "SELECT country, gross_revenue, cancelled_revenue, net_revenue, orders, aov, units_sold,"
-        " identified_customers, guest_gross_revenue, share_of_gross_revenue, gross_revenue_rank"
+        " identified_customers, guest_gross_revenue, gross_revenue_share, gross_revenue_rank"
         " FROM marts.mart_country ORDER BY gross_revenue_rank"
     ).fetchall() == [
         # 全體 Gross = 17.85 + 40.00 = 57.85

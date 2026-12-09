@@ -26,7 +26,7 @@ sales as (
     select
         count(*) as accepted_sales_lines,
         sum(sales_amount) as gross_revenue,
-        sum(case when is_guest then sales_amount else 0 end) as guest_revenue
+        sum(case when is_guest then sales_amount else 0 end) as guest_gross_revenue
     from {{ ref('fact_sales') }}
 
 ),
@@ -86,7 +86,7 @@ select
         as cancellation_matched_amount_ratio,
     -- 訪客交易算營收、不算客戶分析（ADR 0006）：揭露它占 Gross Revenue 多少，
     -- 讀者才知道客戶層級分析涵蓋了多少營收
-    round(sales.guest_revenue / nullif(sales.gross_revenue, 0), 6) as guest_revenue_share
+    round(sales.guest_gross_revenue / nullif(sales.gross_revenue, 0), 6) as guest_revenue_share
 from raw_rows
 cross join sales
 cross join cancellations

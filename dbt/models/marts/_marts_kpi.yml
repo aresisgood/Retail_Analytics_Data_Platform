@@ -146,7 +146,7 @@ models:
         description: gross_revenue 中來自訪客交易的部分
         data_tests:
           - not_null
-      - name: share_of_gross_revenue
+      - name: gross_revenue_share
         description: 該國 gross_revenue 占全體 gross_revenue 的比例（四捨五入到 4 位）
       - name: gross_revenue_rank
         description: 依 gross_revenue 由高到低的名次，1 = 最高
@@ -207,7 +207,7 @@ models:
           - not_null
       - name: avg_gross_revenue_per_trading_day
         description: gross_revenue ÷ trading_days（四捨五入到 2 位）。不營業（trading_days = 0）為 NULL
-      - name: share_of_gross_revenue
+      - name: gross_revenue_share
         description: 占同一種切法全體 gross_revenue 的比例（四捨五入到 4 位）
 
 unit_tests:

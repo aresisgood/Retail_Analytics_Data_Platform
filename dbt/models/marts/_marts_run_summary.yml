@@ -37,7 +37,10 @@ models:
       - name: cancellation_matched_amount_ratio
         description: 同上，以 cancelled_amount 計算
       - name: guest_revenue_share
-        description: 訪客交易占 Gross Revenue 的比例（ADR 0006）。沒有銷售時為 NULL
+        description: >
+          訪客交易占 Gross Revenue 的比例（ADR 0006）。沒有銷售時為 NULL。
+          欄位名沿用 spec 的 Run Summary 欄位名；與 marts 的對應：
+          guest_revenue_share = guest_gross_revenue ÷ gross_revenue（mart_kpi_overall 的兩欄）
 
 unit_tests:
   # 名稱會成為暫存表名，Postgres 限制 63 個字元以內

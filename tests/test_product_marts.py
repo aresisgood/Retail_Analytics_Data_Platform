@@ -21,8 +21,8 @@ DEC_01 = date(2010, 12, 1)
 
 def product_abc(conn) -> list[tuple]:
     return conn.execute(
-        "SELECT stock_code, gross_revenue, cumulative_revenue_share, abc_class"
-        " FROM marts.mart_product_abc ORDER BY revenue_rank"
+        "SELECT stock_code, gross_revenue, cumulative_gross_revenue_share, abc_class"
+        " FROM marts.mart_product_abc ORDER BY gross_revenue_rank"
     ).fetchall()
 
 

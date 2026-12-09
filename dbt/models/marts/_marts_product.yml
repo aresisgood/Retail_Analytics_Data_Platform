@@ -26,14 +26,14 @@ models:
         description: 這個商品的 SUM(fact_sales.sales_amount)，不扣取消
         data_tests:
           - not_null
-      - name: revenue_rank
+      - name: gross_revenue_rank
         description: 依 Gross Revenue 由高到低的名次（1 起算，同額依 stock_code，不會並列）
         data_tests:
           - unique
           - not_null
-      - name: revenue_share
+      - name: gross_revenue_share
         description: 這個商品自己占全部 Gross Revenue 的比例（0–1）
-      - name: cumulative_revenue_share
+      - name: cumulative_gross_revenue_share
         description: 到這個商品為止（含自己）的累積營收占比（0–1），最後一名為 1
         data_tests:
           - not_null
@@ -135,11 +135,11 @@ unit_tests:
       # 占比是 numeric 除法的完整精度（Postgres 給 20 位小數），unit test 以文字比對，
       # 所以要寫滿。不四捨五入是刻意的：四捨五入後 0.80004 會顯示成 0.8000，卻被分到 B
       rows:
-        - {stock_code: "10001", gross_revenue: 500, revenue_rank: 1, cumulative_revenue_share: "0.50000000000000000000", abc_class: "A"}
-        - {stock_code: "10002", gross_revenue: 300, revenue_rank: 2, cumulative_revenue_share: "0.80000000000000000000", abc_class: "A"}
-        - {stock_code: "10003", gross_revenue: 100, revenue_rank: 3, cumulative_revenue_share: "0.90000000000000000000", abc_class: "B"}
-        - {stock_code: "10004", gross_revenue: 50, revenue_rank: 4, cumulative_revenue_share: "0.95000000000000000000", abc_class: "B"}
-        - {stock_code: "10005", gross_revenue: 50, revenue_rank: 5, cumulative_revenue_share: "1.00000000000000000000", abc_class: "C"}
+        - {stock_code: "10001", gross_revenue: 500, gross_revenue_rank: 1, cumulative_gross_revenue_share: "0.50000000000000000000", abc_class: "A"}
+        - {stock_code: "10002", gross_revenue: 300, gross_revenue_rank: 2, cumulative_gross_revenue_share: "0.80000000000000000000", abc_class: "A"}
+        - {stock_code: "10003", gross_revenue: 100, gross_revenue_rank: 3, cumulative_gross_revenue_share: "0.90000000000000000000", abc_class: "B"}
+        - {stock_code: "10004", gross_revenue: 50, gross_revenue_rank: 4, cumulative_gross_revenue_share: "0.95000000000000000000", abc_class: "B"}
+        - {stock_code: "10005", gross_revenue: 50, gross_revenue_rank: 5, cumulative_gross_revenue_share: "1.00000000000000000000", abc_class: "C"}
 
   - name: abc_class_thresholds_follow_dbt_vars
     description: >

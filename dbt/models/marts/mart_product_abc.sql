@@ -40,7 +40,7 @@ product_revenue as (
         products.product_name,
         sum(sales.sales_amount) as gross_revenue,
         sum(sales.quantity) as units_sold,
-        count(distinct sales.invoice_no) as order_count
+        count(distinct sales.invoice_no) as orders
     from sales
     inner join products
         on sales.product_key = products.product_key
@@ -52,11 +52,11 @@ ranked as (
 
     select
         *,
-        row_number() over revenue_order as revenue_rank,
-        gross_revenue / sum(gross_revenue) over () as revenue_share,
+        row_number() over revenue_order as gross_revenue_rank,
+        gross_revenue / sum(gross_revenue) over () as gross_revenue_share,
         sum(gross_revenue) over (
             revenue_order rows between unbounded preceding and current row
-        ) / sum(gross_revenue) over () as cumulative_revenue_share
+        ) / sum(gross_revenue) over () as cumulative_gross_revenue_share
     from product_revenue
     window revenue_order as (order by gross_revenue desc, stock_code)
 
@@ -68,13 +68,13 @@ select
     product_name,
     gross_revenue,
     units_sold,
-    order_count,
-    revenue_rank,
-    revenue_share,
-    cumulative_revenue_share,
+    orders,
+    gross_revenue_rank,
+    gross_revenue_share,
+    cumulative_gross_revenue_share,
     case
-        when cumulative_revenue_share <= {{ var('abc_class_a_max_share') }} then 'A'
-        when cumulative_revenue_share <= {{ var('abc_class_b_max_share') }} then 'B'
+        when cumulative_gross_revenue_share <= {{ var('abc_class_a_max_share') }} then 'A'
+        when cumulative_gross_revenue_share <= {{ var('abc_class_b_max_share') }} then 'B'
         else 'C'
     end as abc_class
 from ranked

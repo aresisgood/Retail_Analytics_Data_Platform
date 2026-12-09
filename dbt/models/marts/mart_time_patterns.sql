@@ -191,5 +191,5 @@ select
     round(gross_revenue / nullif(trading_days, 0), 2) as avg_gross_revenue_per_trading_day,
     round(
         gross_revenue / nullif(sum(gross_revenue) over (partition by pattern_type), 0), 4
-    ) as share_of_gross_revenue
+    ) as gross_revenue_share
 from all_patterns
