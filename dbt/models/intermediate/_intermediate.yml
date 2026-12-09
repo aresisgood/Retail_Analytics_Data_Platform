@@ -18,6 +18,7 @@ models:
                 values: ["SALE", "CANCELLATION", "REJECTED"]
       - name: reason_code
         description: 只有 REJECTED 才有原因碼
+        # 這份清單（含順序）必須等於 Python 的 run_summary.REJECT_REASONS，由 tests/test_reason_codes.py 把關
         data_tests:
           - accepted_values:
               arguments:

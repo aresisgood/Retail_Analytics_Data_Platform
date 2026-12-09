@@ -9,7 +9,8 @@ data tests 永遠會過，CI 綠燈就失去意義。這個測試確保：
 3. 有一般銷售列進入 fact_sales；
 4. 取消明細的 MATCHED 與 UNMATCHED 都至少出現一次（同日取消、晚到取消、找不到原訂單）。
 
-之後新增原因碼時，記得在 fixture 補一列並把它加進下面的 EXPECTED_REASON_CODES。
+原因碼清單取自 run_summary.REJECT_REASONS（Python 唯一的定義，與 dbt 的一致性由
+tests/test_reason_codes.py 把關）：之後新增原因碼時，這個測試會提醒你在 fixture 補一列。
 """
 
 from __future__ import annotations
@@ -17,18 +18,11 @@ from __future__ import annotations
 from pathlib import Path
 
 from retail_platform.pipeline import run
+from retail_platform.run_summary import REJECT_REASONS
 
 CI_LANDING = Path(__file__).parent / "fixtures" / "ci_landing"
 
-EXPECTED_REASON_CODES = {
-    "MISSING_INVOICE",
-    "MISSING_STOCK_CODE",
-    "INVALID_DATE",
-    "DUPLICATE_RECORD",
-    "NON_MERCHANDISE",
-    "INVALID_QUANTITY",
-    "INVALID_PRICE",
-}
+EXPECTED_REASON_CODES = set(REJECT_REASONS)
 
 
 def test_ci_fixture_files_load_and_cover_every_reason_code(warehouse):

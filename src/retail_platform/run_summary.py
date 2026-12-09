@@ -25,19 +25,29 @@ from retail_platform.loader import FileResult
 
 RUN_SUMMARY_TABLE = "audit.pipeline_run_summary"
 
+# dbt 的拒絕原因碼，依 spec 的判斷順序排列（int_transactions_routed）。
+# Python 這一側只在這裡定義一次：下面的欄位清單、audit 表的 DDL、report 的表格都從它衍生。
+# 判斷規則本身只在 dbt；兩邊的清單是否一致由 tests/test_reason_codes.py 把關。
+REJECT_REASONS = (
+    "MISSING_INVOICE",
+    "MISSING_STOCK_CODE",
+    "INVALID_DATE",
+    "DUPLICATE_RECORD",
+    "NON_MERCHANDISE",
+    "INVALID_QUANTITY",
+    "INVALID_PRICE",
+)
+
+# 每個原因碼在 Run Summary 的欄位名，例如 MISSING_INVOICE → rejected_missing_invoice
+REJECTED_REASON_COLUMNS = tuple(f"rejected_{reason.lower()}" for reason in REJECT_REASONS)
+
 # 從 marts.run_summary_metrics 複製的欄位（名稱兩邊相同）
 METRIC_COLUMNS = (
     "input_rows",
     "accepted_sales_lines",
     "cancellation_lines",
     "rejected_rows",
-    "rejected_missing_invoice",
-    "rejected_missing_stock_code",
-    "rejected_invalid_date",
-    "rejected_duplicate_record",
-    "rejected_non_merchandise",
-    "rejected_invalid_quantity",
-    "rejected_invalid_price",
+    *REJECTED_REASON_COLUMNS,
     "missing_customer_rows",
     "cancellation_matched_ratio",
     "cancellation_matched_amount_ratio",
@@ -82,6 +92,7 @@ def record(started_at: datetime, results: list[FileResult], failure: str | None 
 def ensure_table(conn: psycopg.Connection) -> None:
     """建立 audit.pipeline_run_summary；已存在就跳過（誰寫入，誰定義，同 Loader）。"""
     conn.execute("CREATE SCHEMA IF NOT EXISTS audit")
+    reason_columns = "".join(f"{column} BIGINT, " for column in REJECTED_REASON_COLUMNS)
     conn.execute(f"""
         CREATE TABLE IF NOT EXISTS {RUN_SUMMARY_TABLE} (
             run_id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -96,13 +107,7 @@ def ensure_table(conn: psycopg.Connection) -> None:
             accepted_sales_lines BIGINT,
             cancellation_lines BIGINT,
             rejected_rows BIGINT,
-            rejected_missing_invoice BIGINT,
-            rejected_missing_stock_code BIGINT,
-            rejected_invalid_date BIGINT,
-            rejected_duplicate_record BIGINT,
-            rejected_non_merchandise BIGINT,
-            rejected_invalid_quantity BIGINT,
-            rejected_invalid_price BIGINT,
+            {reason_columns}
             missing_customer_rows BIGINT,
             cancellation_matched_ratio NUMERIC,
             cancellation_matched_amount_ratio NUMERIC,

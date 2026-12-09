@@ -25,19 +25,9 @@ import psycopg
 from psycopg.rows import dict_row
 
 from retail_platform.pipeline import PROJECT_ROOT, use_dev_connection_defaults
+from retail_platform.run_summary import REJECT_REASONS, REJECTED_REASON_COLUMNS
 
 DEFAULT_OUTPUT = PROJECT_ROOT / "docs" / "run-summary.md"
-
-# 原因碼依 spec 的判斷順序排列（int_transactions_routed）；DUPLICATE_RECORD 另外標成 Duplicate Rows
-REJECT_REASONS = (
-    "MISSING_INVOICE",
-    "MISSING_STOCK_CODE",
-    "INVALID_DATE",
-    "DUPLICATE_RECORD",
-    "NON_MERCHANDISE",
-    "INVALID_QUANTITY",
-    "INVALID_PRICE",
-)
 
 LATEST_SUCCESS_SQL = """
     SELECT *
@@ -125,14 +115,15 @@ def _summary_section(s: dict) -> list[str]:
     def row(label: str, count: int) -> str:
         return f"| {label} | {_int(count)} | {_pct(Decimal(count) / input_rows)} |"
 
+    # 原因碼依 spec 的判斷順序；DUPLICATE_RECORD 另外標成 Duplicate Rows
     reason_rows = [
         row(
             "Duplicate Rows（Rejected：DUPLICATE_RECORD）"
             if reason == "DUPLICATE_RECORD"
             else f"Rejected：{reason}",
-            s[f"rejected_{reason.lower()}"],
+            s[column],
         )
-        for reason in REJECT_REASONS
+        for reason, column in zip(REJECT_REASONS, REJECTED_REASON_COLUMNS, strict=True)
     ]
 
     return [
