@@ -198,12 +198,12 @@
      - `mart_repeat_purchase`：各首購月份的 new_customers、repeat_customers、repeat_purchase_rate（Ticket 11）。全體回購率 = SUM(repeat_customers) ÷ SUM(new_customers)
      - `mart_product_abc`：商品累積占比與 ABC 等級
        - 粒度（Ticket 12）：一個有銷售的商品一列，含 gross_revenue、units_sold、orders、gross_revenue_rank、gross_revenue_share、cumulative_gross_revenue_share、abc_class、cancelled_revenue、cancellation_rate；只出現在取消的商品不列入（所以 cancelled_revenue 加總略小於 Cancelled Revenue KPI）。取消率放在這張表（整合審查，作者已確認）：分母是商品的 Gross Revenue，粒度與 ABC 相同，可直接看「A 級商品裡誰的取消率高」
-       - 邊界規則（Ticket 12，Proposed（待作者確認））：累積占比「含自己」，門檻「含等號」（≤ 0.80 為 A、≤ 0.95 為 B）；同額依 stock_code 排序。占比不四捨五入，避免顯示 0.8000 卻分到 B。第一名商品若自己就超過 A 門檻會是 B，這是依累積占比切線的必然結果
+       - 邊界規則（Ticket 12，作者已確認 2026-12-09）：累積占比「含自己」，門檻「含等號」（≤ 0.80 為 A、≤ 0.95 為 B）；同額依 stock_code 排序。占比不四捨五入，避免顯示 0.8000 卻分到 B。第一名商品若自己就超過 A 門檻會是 B，這是依累積占比切線的必然結果
        - 真實資料：4,725 個商品；A 1,029 個（21.8%）貢獻 79.99%，B 1,262 個（26.7%）15.01%，C 2,434 個（51.5%）5.01%
      - `mart_cancellation_analysis`：依原訂單日期重述，只用於分析
        - 粒度（Ticket 12）：一筆取消明細一列（與 fact_cancellations 一對一），含取消日、原訂單（original_invoice_no、original_order_date）、days_to_cancel、天數分組、商品、國家、金額、is_in_warmup_period
        - original_*、days_to_cancel 只有 MATCHED 有值（singular test 把關）；UNMATCHED 在天數分組中自成一組，任何分布圖都看得到它的占比
-       - Proposed（待作者確認）：天數分組為 0（同日）、1、2–7、8–30、31–90、91 天以上（與 ADR 0004 的分布表一致）；國家取自取消明細本身而非 dim_customer（訪客取消也有國家）；資料前 3 個月（dbt 變數）的取消標為 warmup
+       - 作者已確認（2026-12-09）：天數分組為 0（同日）、1、2–7、8–30、31–90、91 天以上（與 ADR 0004 的分布表一致）；國家取自取消明細本身而非 dim_customer（訪客取消也有國家）；資料前 3 個月（dbt 變數）的取消標為 warmup
        - 營運 KPI 一律用 fact_cancellations（依取消發生日），不用這張表
      - `mart_time_patterns`：月、週、星期、時段
        - Ticket 10 決定（Proposed，待作者確認）：一張長表，`pattern_type` 為 MONTH_OF_YEAR、ISO_WEEK、DAY_OF_WEEK、HOUR，跨年合併看季節性（逐月趨勢看 mart_kpi_monthly）；只算 Gross Revenue（問的是「客人什麼時候買」）
@@ -252,7 +252,7 @@
   - 首購日取 dim_customer.first_purchase_date；某月只要有下單就算留存（一個月買幾次都算一人、不要求連續）；只算已識別客戶
 - 回購率（Ticket 11）：依首購月份分組，回購客 = 整個資料期間有兩張以上訂單的已識別客戶。越晚首購的 cohort 觀察期越短，回購率天生偏低
 - 真實資料（Ticket 11 實測，參考日 2011-12-10）：RFM 5,852 位客戶，VIP 1,245（21.3%，Net Revenue 占 68.6%）、Loyal 1,331、Potential 931、At Risk 713、Lost 1,632；Net Revenue ≤ 0 的客戶 20 位。完整月份的第 1 個月留存 9.2%–35.0%（35.0% 為資料起始月 2009-12，混有老客）。全體回購率 72.35%（4,234 ÷ 5,852）
-- ABC：商品依 Gross Revenue 由高到低排序並計算累積占比，再依 dbt 變數的門檻分級。邊界規則（Ticket 12，Proposed（待作者確認），與上方 `mart_product_abc` 同一條）：累積占比「含自己」，門檻「含等號」（≤ 0.80 為 A、≤ 0.95 為 B）；同額依 stock_code 排序。
+- ABC：商品依 Gross Revenue 由高到低排序並計算累積占比，再依 dbt 變數的門檻分級。邊界規則（Ticket 12，作者已確認，與上方 `mart_product_abc` 同一條）：累積占比「含自己」，門檻「含等號」（≤ 0.80 為 A、≤ 0.95 為 B）；同額依 stock_code 排序。
 
 ### 商業問題（DA 主軸）
 
