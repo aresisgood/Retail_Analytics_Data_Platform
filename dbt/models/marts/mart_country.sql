@@ -16,12 +16,8 @@ with sales_by_country as (
 
     select
         fact_sales.country,
-        sum(fact_sales.sales_amount) as gross_revenue,
-        count(distinct fact_sales.invoice_no) as orders,
-        sum(fact_sales.quantity) as units_sold,
-        -- Unknown 成員的 customer_id 是 NULL，count(distinct) 不會把訪客算成一位客戶
-        count(distinct dim_customer.customer_id) as identified_customers,
-        sum(case when fact_sales.is_guest then fact_sales.sales_amount else 0 end) as guest_gross_revenue
+        -- KPI 算式與 mart_kpi_monthly、mart_kpi_overall 共用（macros/kpi.sql）
+        {{ kpi_sales_measures('fact_sales', 'dim_customer') }}
     from {{ ref('fact_sales') }} as fact_sales
     inner join {{ ref('dim_customer') }} as dim_customer
         on fact_sales.customer_key = dim_customer.customer_key
@@ -32,10 +28,10 @@ with sales_by_country as (
 cancellations_by_country as (
 
     select
-        country,
-        sum(cancelled_amount) as cancelled_revenue
-    from {{ ref('fact_cancellations') }}
-    group by country
+        fact_cancellations.country,
+        {{ kpi_cancellation_measures('fact_cancellations') }}
+    from {{ ref('fact_cancellations') }} as fact_cancellations
+    group by fact_cancellations.country
 
 ),
 
@@ -71,7 +67,7 @@ select
     cancelled_revenue,
     gross_revenue - cancelled_revenue as net_revenue,
     orders,
-    round(gross_revenue / nullif(orders, 0), 2) as aov,
+    {{ kpi_aov('gross_revenue', 'orders') }} as aov,
     units_sold,
     identified_customers,
     guest_gross_revenue,

@@ -124,6 +124,35 @@ def test_monthly_kpis_follow_the_kpi_definitions(warehouse, write_batch, landing
     ]
 
 
+def test_whole_period_kpis_count_each_customer_once(warehouse, write_batch, landing):
+    write_two_complete_months_and_a_partial_one(write_batch)
+
+    run(landing)
+
+    assert warehouse.execute(
+        "SELECT first_date, last_date, gross_revenue, cancelled_revenue, net_revenue, orders, aov,"
+        " units_sold, identified_customers, guest_gross_revenue"
+        " FROM marts.mart_kpi_overall"
+    ).fetchall() == [
+        (
+            date(2010, 12, 1),
+            date(2011, 2, 1),
+            # 43.35 + 76.50 + 2.55；取消 25.50；Net 122.40 − 25.50
+            Decimal("122.40"),
+            Decimal("25.50"),
+            Decimal("96.90"),
+            # 536365、536366、540000、540001、541000；AOV 122.40 ÷ 5
+            5,
+            Decimal("24.48"),
+            # 11 + 14 + 1
+            26,
+            # 17850 與 13047：各月相加是 1 + 2 + 1 = 4，全期間同一位客戶只算一次
+            2,
+            Decimal("2.55"),
+        )
+    ]
+
+
 def test_country_mart_uses_the_country_on_each_transaction(warehouse, write_batch, landing):
     write_batch(
         date(2010, 12, 1),

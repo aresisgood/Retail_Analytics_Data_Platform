@@ -210,3 +210,24 @@ def test_report_exports_the_latest_run_summary_and_kpis_as_markdown(
     ]:
         assert expected in lines
     assert any("2010-12-01 ～ 2010-12-02" in line for line in lines)
+
+
+def test_report_says_so_when_the_latest_run_failed(
+    warehouse, write_batch, landing, tmp_path, monkeypatch
+):
+    write_one_of_each_destination(write_batch)
+    run(landing)
+    # 第二次 dbt build 失敗：marts 可能停在失敗前、甚至一半新一半舊的狀態
+    monkeypatch.setattr(pipeline, "DBT_DIR", tmp_path / "broken_dbt_project")
+    with pytest.raises(PipelineError):
+        run(landing)
+    output = tmp_path / "run-summary.md"
+
+    report.main(["--output", str(output)])
+
+    text = output.read_text(encoding="utf-8")
+    # 不能默默把「上一次成功的統計」和「可能過期的 marts」當成最新結果：開頭就要寫清楚
+    warning = next(line for line in text.splitlines() if line.startswith(">"))
+    assert "最新一次 Pipeline Run #2 失敗" in warning
+    assert "dbt build 失敗" in warning
+    assert "最新一次成功的 Pipeline Run：#1" in text

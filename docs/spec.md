@@ -189,6 +189,10 @@
        - 粒度一個月一列，月份取自 dim_date（沒有交易的月份也有一列，金額為 0）；另有 `guest_gross_revenue` 揭露訪客營收，客戶數欄位叫 `identified_customers`，名稱即標示母體
        - Ticket 10 決定（Proposed，待作者確認）：已識別客戶數 = 當期有銷售明細的客戶（只有取消的客戶不算）；MoM 在本月或上月不完整、或上月 Net 為 0 時為 NULL；AOV 四捨五入到 2 位、MoM 到 4 位
        - 真實資料：最後一個完整月份 2011-11 的 Net Revenue 1,427,124.54、MoM +34.42%；2011-12（只到 12/9）不計算 MoM
+     - `mart_kpi_overall`（整合審查新增，Proposed（待作者確認））：全期間 headline KPI，一列。欄位 first_date、last_date、gross_revenue、cancelled_revenue、net_revenue、orders、aov、units_sold、identified_customers、guest_gross_revenue，名稱與 mart_kpi_monthly 相同
+       - 為什麼需要它：全期間的已識別客戶數不能由各月相加（同一位客戶會被算好幾次），必須在全部明細上 COUNT(DISTINCT)
+       - KPI 算式只寫在 `macros/kpi.sql`（銷售類、取消類、AOV），mart_kpi_monthly、mart_kpi_overall、mart_country 都用它，只差 group by 什麼；report 指令讀這張表
+       - singular test `assert_kpi_overall_adds_up_to_monthly`：恰好一列，且可相加的 KPI（Gross、Cancelled、Net、Orders、Units Sold、訪客營收）= 各月加總
      - `mart_customer_rfm`：RFM 分數與分群（Ticket 11）。一位已識別客戶一列：customer_key、customer_id、reference_date、last_purchase_date、recency_days、frequency、net_revenue、r_score、f_score、m_score、rfm_cell、segment
      - `mart_cohort_retention`：cohort_month、months_since_first、customers、retention_rate（Ticket 11）；另有 activity_month、cohort_size、is_complete_month。沒有人回來的月份也有一列（0%）
      - `mart_repeat_purchase`：各首購月份的 new_customers、repeat_customers、repeat_purchase_rate（Ticket 11）。全體回購率 = SUM(repeat_customers) ÷ SUM(new_customers)
@@ -269,7 +273,7 @@
   - **檔案數是「這一次」，列數是「跑完後的累計」**：files_loaded／files_failed／files_skipped 描述本次 Loader 做了什麼；列數與比例描述本次執行後整個倉儲的狀態（README 引用的是整份資料集的數字），兩次之間的差就是新增的部分。
   - 欄位：run_id、started_at、finished_at、status、message、files_loaded、files_failed、files_skipped、input_rows、accepted_sales_lines、cancellation_lines、rejected_rows、`rejected_<原因碼>`（7 個 dbt 原因碼各一欄，方便畫趨勢）、missing_customer_rows、cancellation_matched_ratio（列數）、cancellation_matched_amount_ratio（金額）、guest_revenue_share。比例存 0–1 的 numeric（6 位小數），分母為 0 時為 NULL。Duplicate Rows 即 `rejected_duplicate_record`（重複列一律拒絕），不另存一欄。
   - **Input Rows = 銷售 + 取消 + 拒絕**：input_rows 取 raw 的列數，其他取 marts 的實際列數，所以等式能抓到「列在進 mart 時掉了或重複了」；由 singular test `assert_run_summary_rows_add_up` 把關（失敗 → 該次 Run 記為 FAILED）。
-  - 報表指令：`uv run python -m retail_platform.report [--output docs/run-summary.md]`，匯出最新一筆 SUCCESS 的 Run Summary 與 headline KPI（Gross／Cancelled／Net Revenue、Orders、AOV、Units Sold、Unique Customers、資料期間）。KPI 目前直接查 fact_sales／fact_cancellations；KPI marts（Ticket 10）完成後改讀 mart，算法只留在 dbt。
+  - 報表指令：`uv run python -m retail_platform.report [--output docs/run-summary.md]`，匯出最新一筆 SUCCESS 的 Run Summary 與 headline KPI（Gross／Cancelled／Net Revenue、Orders、AOV、Units Sold、Unique Customers、資料期間）。KPI 讀 `marts.mart_kpi_overall`（整合審查新增，全期間一列；與 mart_kpi_monthly、mart_country 共用 `macros/kpi.sql` 的算式），報表本身不算任何 KPI。最新一次 Pipeline Run 若為 FAILED，Markdown 開頭會先寫出失敗的 run_id 與原因，說明下方統計是更早那次成功的結果、marts 可能不是最新（Proposed（待作者確認））。
 
 ### Airflow（ADR 0005）
 

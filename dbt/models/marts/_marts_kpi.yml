@@ -59,6 +59,50 @@ models:
           (本月 Net − 上月 Net) ÷ 上月 Net，四捨五入到 4 位（0.1765 = +17.65%）。
           本月或上月不完整、或上月 Net 為 0 時為 NULL
 
+  - name: mart_kpi_overall
+    description: >
+      整個資料期間的 headline KPI，粒度為一列。report 指令（docs/run-summary.md）讀這張表，
+      不自己算 KPI。算式與 mart_kpi_monthly、mart_country 共用 macros/kpi.sql；
+      identified_customers 在全部明細上 COUNT(DISTINCT)，所以不等於各月相加。
+      「恰好一列、可加總的 KPI 等於各月相加」由 tests/assert_kpi_overall_adds_up_to_monthly.sql 把關。
+    columns:
+      - name: first_date
+        description: 資料涵蓋期間的第一天（dim_date 的第一天）
+      - name: last_date
+        description: 資料涵蓋期間的最後一天（dim_date 的最後一天）
+      - name: gross_revenue
+        description: SUM(fact_sales.sales_amount)。含訪客交易
+        data_tests:
+          - not_null
+      - name: cancelled_revenue
+        description: SUM(fact_cancellations.cancelled_amount)。含訪客交易
+        data_tests:
+          - not_null
+      - name: net_revenue
+        description: gross_revenue − cancelled_revenue。含訪客交易
+        data_tests:
+          - not_null
+      - name: orders
+        description: COUNT(DISTINCT invoice_no)。含訪客交易
+        data_tests:
+          - not_null
+      - name: aov
+        description: gross_revenue ÷ orders（四捨五入到 2 位，與 mart_kpi_monthly 相同）。沒有訂單時為 NULL
+      - name: units_sold
+        description: SUM(fact_sales.quantity)。含訪客交易
+        data_tests:
+          - not_null
+      - name: identified_customers
+        description: >
+          Unique Customers：整個期間有購買的不同 customer_id 數。僅已識別客戶，不含訪客（ADR 0006）。
+          不能由 mart_kpi_monthly 各月相加（同一位客戶會被算好幾次）
+        data_tests:
+          - not_null
+      - name: guest_gross_revenue
+        description: gross_revenue 中來自訪客交易的部分
+        data_tests:
+          - not_null
+
   - name: mart_country
     description: >
       國家別營收、客戶數、AOV，粒度為一個國家一列。國家取交易明細上的國家（下單當時寄送的國家），

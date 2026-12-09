@@ -1,6 +1,7 @@
 -- mart_kpi_monthly：月度 KPI，粒度為「一個月一列」。Executive Overview 的 KPI 卡片與月營收趨勢讀這張表。
 --
--- KPI 口徑依 docs/spec.md 的 KPI 定義表，這裡是唯一算 KPI 的地方（Power BI 只加總與篩選）：
+-- KPI 口徑依 docs/spec.md 的 KPI 定義表，算式在 macros/kpi.sql，與全期間的 mart_kpi_overall、
+-- 國家別的 mart_country 共用（Power BI 與 report 指令都只讀 marts，不自己算）：
 --   - 營收類（Gross、Cancelled、Net、Orders、AOV、Units Sold）含訪客交易（ADR 0006）
 --   - 客戶類（identified_customers）只算已識別客戶：訪客沒有 customer_id，無法知道是幾個人。
 --     兩種母體不同，所以「AOV × 客戶數」不會等於營收，欄位名稱與說明都標清楚
@@ -39,12 +40,7 @@ sales_by_month as (
 
     select
         dates.month_start,
-        sum(fact_sales.sales_amount) as gross_revenue,
-        count(distinct fact_sales.invoice_no) as orders,
-        sum(fact_sales.quantity) as units_sold,
-        -- Unknown 成員的 customer_id 是 NULL，count(distinct) 不會把訪客算成一位客戶
-        count(distinct dim_customer.customer_id) as identified_customers,
-        sum(case when fact_sales.is_guest then fact_sales.sales_amount else 0 end) as guest_gross_revenue
+        {{ kpi_sales_measures('fact_sales', 'dim_customer') }}
     from {{ ref('fact_sales') }} as fact_sales
     inner join dates
         on fact_sales.date_key = dates.date_key
@@ -58,7 +54,7 @@ cancellations_by_month as (
 
     select
         dates.month_start,
-        sum(fact_cancellations.cancelled_amount) as cancelled_revenue
+        {{ kpi_cancellation_measures('fact_cancellations') }}
     from {{ ref('fact_cancellations') }} as fact_cancellations
     inner join dates
         on fact_cancellations.date_key = dates.date_key  -- 取消發生日，不是原訂單日
@@ -107,7 +103,7 @@ select
     net_revenue,
     orders,
     -- 沒有訂單的月份 AOV 為 NULL（不是 0：0 元客單價是錯的資訊）
-    round(gross_revenue / nullif(orders, 0), 2) as aov,
+    {{ kpi_aov('gross_revenue', 'orders') }} as aov,
     units_sold,
     identified_customers,
     guest_gross_revenue,

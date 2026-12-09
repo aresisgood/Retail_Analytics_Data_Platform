@@ -5,17 +5,17 @@
 README 不手寫任何資料統計數字（docs/spec.md「Run Summary」），只連結或貼上這個檔案。
 數字變了就重跑 Pipeline 與這個指令，不要手改輸出的 Markdown。
 
-只讀、不寫資料庫：
+只讀、不寫資料庫，也不算任何東西，只負責排版：
     - Run Summary 讀 audit.pipeline_run_summary 最新一筆 SUCCESS（失敗的那次沒有統計）
-    - KPI 目前直接從 fact_sales／fact_cancellations 算，定義照 docs/spec.md 的 KPI 表。
-      TODO(Ticket 10)：KPI marts 完成後改讀 mart_kpi_monthly（或它的全期間版本），
-      KPI 的算法就只剩 dbt 一個地方，這裡只負責排版。
+    - KPI 讀 marts.mart_kpi_overall（全期間一列）。KPI 的算式只在 dbt（macros/kpi.sql），
+      這裡和 Power BI 一樣只讀結果，欄位名稱也與 mart 相同
+    - 最新一次 Pipeline Run 若是 FAILED，開頭先寫一段警告：這時 marts 可能停在失敗前、
+      甚至一半新一半舊，不能把「上一次成功的統計」和「現在的 marts」當成最新結果
 """
 
 from __future__ import annotations
 
 import argparse
-import os
 from dataclasses import dataclass
 from datetime import date, datetime
 from decimal import Decimal
@@ -24,7 +24,7 @@ from pathlib import Path
 import psycopg
 from psycopg.rows import dict_row
 
-from retail_platform.pipeline import DEV_CONNECTION_DEFAULTS, PROJECT_ROOT
+from retail_platform.pipeline import PROJECT_ROOT, use_dev_connection_defaults
 
 DEFAULT_OUTPUT = PROJECT_ROOT / "docs" / "run-summary.md"
 
@@ -39,7 +39,7 @@ REJECT_REASONS = (
     "INVALID_PRICE",
 )
 
-LATEST_RUN_SQL = """
+LATEST_SUCCESS_SQL = """
     SELECT *
     FROM audit.pipeline_run_summary
     WHERE status = 'SUCCESS'
@@ -47,36 +47,26 @@ LATEST_RUN_SQL = """
     LIMIT 1
 """
 
-# TODO(Ticket 10)：改讀 KPI mart。母體：營收類含訪客交易；客戶數只算已識別客戶（ADR 0006）
+# 不分狀態的最新一次：用來判斷「最新那次是不是失敗了」
+LATEST_RUN_SQL = """
+    SELECT run_id, status, message, finished_at
+    FROM audit.pipeline_run_summary
+    ORDER BY run_id DESC
+    LIMIT 1
+"""
+
 HEADLINE_KPI_SQL = """
-    WITH sales AS (
-        SELECT
-            sum(f.sales_amount) AS gross_revenue,
-            count(DISTINCT f.invoice_no) AS orders,
-            sum(f.quantity) AS units_sold,
-            count(DISTINCT c.customer_id) AS unique_customers
-        FROM marts.fact_sales f
-        JOIN marts.dim_customer c USING (customer_key)
-    ),
-    cancellations AS (
-        SELECT coalesce(sum(cancelled_amount), 0) AS cancelled_revenue
-        FROM marts.fact_cancellations
-    ),
-    period AS (
-        SELECT min(full_date) AS first_date, max(full_date) AS last_date
-        FROM marts.dim_date
-    )
     SELECT
-        sales.gross_revenue,
-        cancellations.cancelled_revenue,
-        sales.gross_revenue - cancellations.cancelled_revenue AS net_revenue,
-        sales.orders,
-        sales.gross_revenue / nullif(sales.orders, 0) AS aov,
-        sales.units_sold,
-        sales.unique_customers,
-        period.first_date,
-        period.last_date
-    FROM sales CROSS JOIN cancellations CROSS JOIN period
+        first_date,
+        last_date,
+        gross_revenue,
+        cancelled_revenue,
+        net_revenue,
+        orders,
+        aov,
+        units_sold,
+        identified_customers
+    FROM marts.mart_kpi_overall
 """
 
 
@@ -92,21 +82,40 @@ class HeadlineKpis:
     orders: int
     aov: Decimal | None
     units_sold: int
-    unique_customers: int
-    first_date: date
-    last_date: date
+    identified_customers: int
+    first_date: date | None
+    last_date: date | None
 
 
 def render_markdown() -> str:
     """查詢資料庫，回傳最新 Run Summary 與 headline KPI 的 Markdown。"""
     with psycopg.connect("") as conn:
         cur = conn.cursor(row_factory=dict_row)
-        summary = cur.execute(LATEST_RUN_SQL).fetchone()
+        summary = cur.execute(LATEST_SUCCESS_SQL).fetchone()
         if summary is None:
             raise ReportError("audit.pipeline_run_summary 沒有成功的 Pipeline Run，先執行 pipeline")
+        latest = cur.execute(LATEST_RUN_SQL).fetchone()
         kpis = HeadlineKpis(**cur.execute(HEADLINE_KPI_SQL).fetchone())
 
-    return "\n".join(_summary_section(summary) + [""] + _kpi_section(kpis)) + "\n"
+    lines = [HEADER, ""]
+    if latest["status"] != "SUCCESS":
+        lines += _failed_run_warning(latest) + [""]
+    lines += _summary_section(summary) + [""] + _kpi_section(kpis)
+    return "\n".join(lines) + "\n"
+
+
+HEADER = "<!-- 由 `uv run python -m retail_platform.report` 自動產生，請勿手動修改 -->"
+
+
+def _failed_run_warning(latest: dict) -> list[str]:
+    finished_at: datetime = latest["finished_at"]
+    return [
+        f"> **注意：最新一次 Pipeline Run #{latest['run_id']} 失敗**"
+        f"（{finished_at:%Y-%m-%d %H:%M} UTC）：{latest['message']}",
+        ">",
+        "> 下方的 Run Summary 是更早那次成功的結果；KPI 讀自目前的 marts，"
+        "可能停在失敗前、甚至只更新了一部分。修好問題、重跑 Pipeline 後再匯出一次。",
+    ]
 
 
 def _summary_section(s: dict) -> list[str]:
@@ -127,8 +136,6 @@ def _summary_section(s: dict) -> list[str]:
     ]
 
     return [
-        "<!-- 由 `uv run python -m retail_platform.report` 自動產生，請勿手動修改 -->",
-        "",
         "### Run Summary",
         "",
         f"最新一次成功的 Pipeline Run：#{s['run_id']}，"
@@ -162,8 +169,8 @@ def _kpi_section(k: HeadlineKpis) -> list[str]:
     return [
         "### Headline KPIs",
         "",
-        f"資料期間 {k.first_date:%Y-%m-%d} ～ {k.last_date:%Y-%m-%d}；"
-        "定義見 docs/spec.md 的 KPI 表。",
+        f"資料期間 {_date(k.first_date)} ～ {_date(k.last_date)}；"
+        "定義見 docs/spec.md 的 KPI 表，數字讀自 marts.mart_kpi_overall。",
         "",
         "| KPI | 值 |",
         "|---|---:|",
@@ -173,7 +180,7 @@ def _kpi_section(k: HeadlineKpis) -> list[str]:
         f"| Orders | {_int(k.orders)} |",
         f"| AOV | {_money(k.aov)} |",
         f"| Units Sold | {_int(k.units_sold)} |",
-        f"| Unique Customers（已識別客戶） | {_int(k.unique_customers)} |",
+        f"| Unique Customers（已識別客戶） | {_int(k.identified_customers)} |",
     ]
 
 
@@ -182,6 +189,10 @@ def _kpi_section(k: HeadlineKpis) -> list[str]:
 
 def _int(value: int | None) -> str:
     return "—" if value is None else f"{value:,}"
+
+
+def _date(value: date | None) -> str:
+    return "—" if value is None else f"{value:%Y-%m-%d}"
 
 
 def _money(value: Decimal | None) -> str:
@@ -197,8 +208,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT, help="輸出的 Markdown 檔")
     args = parser.parse_args(argv)
 
-    for name, value in DEV_CONNECTION_DEFAULTS.items():
-        os.environ.setdefault(name, value)  # 與 pipeline 同一組開發預設值
+    use_dev_connection_defaults()  # 與 pipeline 同一組開發預設值
 
     markdown = render_markdown()
     args.output.parent.mkdir(parents=True, exist_ok=True)
