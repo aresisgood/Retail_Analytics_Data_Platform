@@ -263,6 +263,7 @@
 5. **檔期與時段**：旺季從哪個月開始？營收集中在哪些星期與時段？
 
 每題都必須在 README 的 Key Findings 寫出：實際數字（取自 marts 查詢結果）、一句結論、一個建議行動。
+- 實作（Ticket 13）：`docs/key-findings.md` 由 `uv run python -m retail_platform.findings` 產生。結論與建議行動寫在模板 `docs/key-findings.template.md`（作者撰寫），數字以 `{{ 名稱 }}` 引用 `src/retail_platform/findings.py` 的 SQL 欄位（只讀 marts）；模板出現手寫的百分比、千分位或小數、引用不存在的指標、或有指標沒被引用時，指令直接報錯。比較型數字排除資料起始月的 cohort、不完整的 2011-12 與取消分析的 warmup 期間。
 
 ### Run Summary
 

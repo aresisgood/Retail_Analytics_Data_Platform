@@ -7,6 +7,9 @@
 從真實資料的 Pipeline Run 自動產生。README 不手寫任何資料統計數字（docs/spec.md「Run Summary」）；
 下方出現的時間、記憶體、磁碟大小是執行環境的實測，不是資料統計。
 
+**五個商業問題的 Key Findings 看 [docs/key-findings.md](docs/key-findings.md)**：結論與建議行動寫在模板
+`docs/key-findings.template.md`，數字由 `uv run python -m retail_platform.findings` 從 marts 查詢後填入。
+
 ## How to Run
 
 主機只需要 Docker，不需要安裝 Python、uv 或 dbt：Pipeline 的執行環境（Python 3.12 + Loader + dbt）
@@ -121,6 +124,7 @@ uv run python -m retail_platform.pipeline           # Pipeline Run：Loader → 
 uv run python -m retail_platform.reproduce          # 或：上面三步一次做完並印出 Run Summary
 uv run pytest                                       # 需要 warehouse 正在執行
 uv run python -m retail_platform.report             # 重新產生 docs/run-summary.md
+uv run python -m retail_platform.findings           # 重新產生 docs/key-findings.md
 ```
 
 fact 的欄位改變後（例如整合審查替 fact_sales、fact_cancellations 加上 `country`），既有的資料庫要先跑一次
