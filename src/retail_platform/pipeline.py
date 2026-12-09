@@ -42,7 +42,8 @@ class PipelineError(RuntimeError):
 def run(landing_dir: Path, *, full_refresh: bool = False) -> list[FileResult]:
     """執行一次 Pipeline Run，回傳 Loader 對每個檔案的處理結果。
 
-    不論成功或失敗，都在 audit.pipeline_run_summary 新增恰好一列 Run Summary。
+    不論成功或失敗，都在 audit.pipeline_run_summary 新增恰好一列 Run Summary
+    （一次呼叫 = 一次嘗試 = 一列，docs/spec.md「Run Summary」）。
 
     full_refresh=True 時，incremental 的 fact（fact_sales、fact_cancellations）不接著上次的結果
     往下做，而是丟掉重建，從 raw 完整算一次（dbt 的 --full-refresh，Ticket 07）。

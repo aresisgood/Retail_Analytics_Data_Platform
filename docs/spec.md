@@ -179,7 +179,7 @@
        - stock_code 與 invoice_date 不留在 fact，改由 dim_product、dim_date 查；invoice_no 與 country（交易國家）留在 fact（退化維度，整合審查起加入 country：空白 → `Unknown` 的規則只在 `macros/transaction_country.sql`，兩張 fact 共用；既有資料庫需執行一次 `--full-refresh`）
      - `fact_cancellations`：粒度為 cancellation line，含 cancelled_amount（正數）、match_status、matched_sales_key、days_to_cancel（ADR 0004）
        - 欄位（Ticket 06）：raw_row_id、invoice_no、customer_key、product_key、date_key（取消發生日）、country、cancelled_quantity（正數）、unit_price、cancelled_amount、is_guest、match_status、matched_sales_key、days_to_cancel；鍵與 fact_sales 共用同一組 macro
-       - 取消對應規則只寫在 intermediate 的 `int_cancellations_matched`：比的是時間（不只日期）、同時間取載入順序較晚者、同一筆銷售可被多筆取消對到
+       - 取消對應規則只寫在 intermediate 的 `int_cancellations_matched`：比的是時間（不只日期；ADR 0004 的決策原文寫「日期」，改比時間是 Proposed（待作者確認）的收緊）、同時間取載入順序較晚者、同一筆銷售可被多筆取消對到
        - `matched_sales_key` = 原訂單銷售明細的 raw_row_id（fact_sales 的 unique key）；`days_to_cancel` 為日曆天，同日取消為 0
        - 真實資料：17,915 列取消，MATCHED 88.54%（金額 93.09%），Cancelled Revenue 716,462.57；同日與晚到取消的分布見 ADR 0004
    - **marts，品質與稽核**：`rejected_transactions`（raw_row_id、invoice_no、stock_code、reason_code、reason_message、source_file、created_at）、`data_quality_flags`、`run_summary_metrics`（由 Pipeline 複製進 `audit.pipeline_run_summary`，見「Run Summary」）
@@ -213,9 +213,11 @@
        - Ticket 10 決定（Proposed，待作者確認）：國家取交易明細上的國家（讀 fact 的 country，與 mart_cancellation_analysis 同一個欄位），不用 dim_customer 的最新國家，因為訪客交易沒有客戶國家；各國營收加總 = Gross Revenue
    - **incremental 策略**：`fact_sales` 與 `fact_cancellations` 為 incremental model，unique key 為來源列的 `_raw_row_id`（重複列以第一次出現者為準）。每次執行處理「上次處理後新載入的原始列」；dbt 搭配 full-refresh 參數時從 raw 完整重建。
      - 實作（Ticket 07）：strategy 為 `delete+insert`，raw_row_id 有 unique index；fact 多一欄 `loaded_at`（= `raw._loaded_at`），水位線取 fact 自己的 `max(loaded_at)`，dbt build 中途失敗時下次會自動補處理。
+     - 以下範圍（重寫對應結果改變的列、刪除孤兒列、intermediate 每次整張重建）為 Ticket 07 的實作決定，**Proposed（待作者確認）**，同步記在 ADR 0003。
      - 每次寫入：(1) `loaded_at` 超過水位線的列（新檔與被修改後重新載入的檔）；(2) fact 裡還沒有的列；(3) 只有 fact_cancellations：取消對應結果（`matched_sales_key`、`days_to_cancel`）與 fact 不同的列。每次刪除：intermediate 已不再歸入該 fact 的列（pre_hook，`macros/delete_fact_rows_without_source.sql`）。
      - (2)(3) 與刪除處理「別的檔案」造成的連鎖變化，否則 incremental 與 full refresh 會不一致：重複列的第一次出現被刪掉或補跑了更早的檔案、原訂單的檔案被修改、補跑的檔案讓原本 UNMATCHED 的取消找到原訂單。晚到取消本身不需特別處理：intermediate 每次拿全部銷售列比對。
      - intermediate、維度、`rejected_transactions`、`data_quality_flags` 維持每次整張重建（table）：重複判斷、取消對應、維度的「最新國家／最常見描述」都要看全部的列；稽核表的 created_at 改為載入時間後，重建也不會改變內容。intermediate 重建後執行 `analyze`（dbt_project.yml），否則 Postgres 沒有統計資訊，fact 與自己 join 時會退化成逐列查詢。
+     - **已知限制**：intermediate 每次整張重建，所以每日 `dbt build` 的時間仍會隨歷史資料大致線性成長，與 User Story 39「每日執行時間不會隨歷史資料線性成長」衝突。incremental 只省下 fact 本身的寫入；整份資料集下單次 build 約 11–12 s，對 Demo 可接受。要完全符合 User Story 39，需要讓重複判斷與取消對應只看受影響的發票／客戶（incremental intermediate），留待作者決定（ADR 0003）。
      - `on_schema_change='fail'`：fact 欄位改變後必須 `uv run python -m retail_platform.pipeline --full-refresh`（既有的資料庫在本 ticket 合併後第一次執行也要，因為 fact 多了 `loaded_at`）。
      - 驗收：`tests/test_idempotency.py`（跑兩次 marts 完全相同、修改一檔只改變該檔的結果、晚到取消、三種跨檔連鎖變化，且每個情境都比對 incremental 與 full refresh 的全部 marts）。
      - 真實資料實測（604 檔，2026-12-09，與其他工作同時執行，數字僅供參考）：首次執行（含 Loader）94 s。dbt build：沒有變動時 incremental 11–12 s、full refresh 15–16 s；修改一個檔案時 incremental 12.6 s、full refresh 14.0 s。fact_sales 本身 1.2–1.5 s 對 5.5–6.4 s，其餘時間主要是每次重建的 intermediate（約 5 s + 2.8 s）。incremental 與 full refresh 的 7 張 marts 內容 md5 完全相同（含修改一個檔案的情境，該檔中被取消對到的銷售列刪除後，取消正確改對到另一筆）。
@@ -250,7 +252,7 @@
   - 首購日取 dim_customer.first_purchase_date；某月只要有下單就算留存（一個月買幾次都算一人、不要求連續）；只算已識別客戶
 - 回購率（Ticket 11）：依首購月份分組，回購客 = 整個資料期間有兩張以上訂單的已識別客戶。越晚首購的 cohort 觀察期越短，回購率天生偏低
 - 真實資料（Ticket 11 實測，參考日 2011-12-10）：RFM 5,852 位客戶，VIP 1,245（21.3%，Net Revenue 占 68.6%）、Loyal 1,331、Potential 931、At Risk 713、Lost 1,632；Net Revenue ≤ 0 的客戶 20 位。完整月份的第 1 個月留存 9.2%–35.0%（35.0% 為資料起始月 2009-12，混有老客）。全體回購率 72.35%（4,234 ÷ 5,852）
-- ABC：商品依 Gross Revenue 由高到低排序並計算累積占比，再依 dbt 變數的門檻分級。累積占比含該商品自己，門檻含等號（剛好 0.80 為 A、剛好 0.95 為 B）。
+- ABC：商品依 Gross Revenue 由高到低排序並計算累積占比，再依 dbt 變數的門檻分級。邊界規則（Ticket 12，Proposed（待作者確認），與上方 `mart_product_abc` 同一條）：累積占比「含自己」，門檻「含等號」（≤ 0.80 為 A、≤ 0.95 為 B）；同額依 stock_code 排序。
 
 ### 商業問題（DA 主軸）
 
@@ -264,14 +266,15 @@
 
 ### Run Summary
 
-- 每次 Pipeline Run 寫入一列到 `audit.pipeline_run_summary`，欄位包括：
+- 每一次 Pipeline Run「嘗試」寫入恰好一列到 `audit.pipeline_run_summary`（成功或失敗都寫；定義見下方「一列 = 一次嘗試」），欄位包括：
   - 時間戳記與本次處理的檔案數
   - Input Rows、Accepted Sales Lines、Cancellation Lines、Rejected Rows（含各原因碼的數量）、Duplicate Rows、Missing Customer Rows
   - Cancellation MATCHED 比例、訪客交易營收占比
 - 另提供一個報表指令，把最新的 Run Summary 與 KPI 匯出成 Markdown，供 README 引用。README 不手寫任何資料統計數字。
 - 設計決定（Ticket 08，Proposed（待作者確認））：
   - **dbt 算、Python 寫**：統計規則寫在 dbt 模型 `marts.run_summary_metrics`（一列，與 marts 同口徑、有 lineage 與 data test）；Pipeline 在 `dbt build` 之後由 `run_summary.record()` 把那一列複製進 `audit.pipeline_run_summary`。不讓 dbt 直接寫 audit 表，因為稽核紀錄必須 append-only（同 Load Log）：dbt 的表每次 build 重建、`--full-refresh` 連 incremental 表也會清空；dbt build 失敗時 dbt 也沒機會寫入。
-  - **失敗也留一列**：dbt build 失敗時寫入 status = FAILED 與 message（錯誤原因），統計欄位為 NULL（marts 可能是上一次的舊資料），然後照常丟出 PipelineError。所以每次 Pipeline Run 恰好一列。
+  - **失敗也留一列**：dbt build 失敗時寫入 status = FAILED 與 message（錯誤原因），統計欄位為 NULL（marts 可能是上一次的舊資料），然後照常丟出 PipelineError。所以每一次 Pipeline Run 嘗試恰好一列。
+  - **一列 = 一次嘗試**（整合審查統一 Ticket 08 與 Ticket 16 的說法，Proposed（待作者確認））：單一指令每呼叫一次 `pipeline.run()` 是一次嘗試；每日 DAG 的某一天，load 或 dbt build 每失敗一次（含 Airflow 的自動 retry）各是一次 FAILED 嘗試，最後成功的那次是一列 SUCCESS。所以同一天或同一批檔案可能有好幾列：最新的 SUCCESS 是統計的依據，FAILED 的列保留 retry 的經過。唯一的例外是資料庫本身連不上，這時寫不進去，原因只在 log。
   - **檔案數是「這一次」，列數是「跑完後的累計」**：files_loaded／files_failed／files_skipped 描述本次 Loader 做了什麼；列數與比例描述本次執行後整個倉儲的狀態（README 引用的是整份資料集的數字），兩次之間的差就是新增的部分。
   - 欄位：run_id、started_at、finished_at、status、message、files_loaded、files_failed、files_skipped、input_rows、accepted_sales_lines、cancellation_lines、rejected_rows、`rejected_<原因碼>`（7 個 dbt 原因碼各一欄，方便畫趨勢）、missing_customer_rows、cancellation_matched_ratio（列數）、cancellation_matched_amount_ratio（金額）、guest_revenue_share（= marts 的 guest_gross_revenue ÷ gross_revenue；Run Summary 沿用本 spec 的欄位名，marts 統一用 `gross_revenue_*`、`orders` 的命名）。比例存 0–1 的 numeric（6 位小數），分母為 0 時為 NULL。Duplicate Rows 即 `rejected_duplicate_record`（重複列一律拒絕），不另存一欄。
   - **Input Rows = 銷售 + 取消 + 拒絕**：input_rows 取 raw 的列數，其他取 marts 的實際列數，所以等式能抓到「列在進 mart 時掉了或重複了」；由 singular test `assert_run_summary_rows_add_up` 把關（失敗 → 該次 Run 記為 FAILED）。

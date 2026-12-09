@@ -18,9 +18,14 @@ UCI Online Retail II 是單一靜態檔案，一次匯入無法展示真實 Pipe
 - Raw Row ID 由「來源檔名＋檔內列序」決定，重跑結果穩定。
 - fact_sales、fact_cancellations 為 dbt incremental model，以穩定的明細鍵為 unique key，重跑不產生重複列。
 
-### 實作補充（Ticket 07）
+### 實作補充（Ticket 07，Proposed（待作者確認））
 
-- 「只處理新載入的原始列」不夠：重複判斷與取消對應都跨檔案，一個檔案修改或補跑，可能改變「沒有重新載入的檔案」的結果。因此 incremental fact 另外寫入「fact 裡還沒有的列」與「取消對應結果改變的列」，並刪除 intermediate 已不再歸入該 fact 的列。細節見 docs/spec.md 的 incremental 策略。
+以下是 Ticket 07 實作時加上的範圍，原決策只寫了「incremental、unique key、重跑不重複」，這些細節尚未經作者確認：
+
+- 「只處理新載入的原始列」不夠：重複判斷與取消對應都跨檔案，一個檔案修改或補跑，可能改變「沒有重新載入的檔案」的結果。因此 incremental fact 另外寫入「fact 裡還沒有的列」與「取消對應結果改變的列」（重寫），並刪除 intermediate 已不再歸入該 fact 的列（孤兒列）。細節見 docs/spec.md 的 incremental 策略。
+- intermediate（`int_transactions_routed`、`int_cancellations_matched`）、維度與稽核表仍是每次整張重建：重複判斷、取消對應、維度的「最新國家」都要看全部的列。
+- **已知限制**：因為 intermediate 每次整張重建，每日 `dbt build` 的時間仍會隨歷史資料量大致線性成長，與 User Story 39「每日執行時間不會隨歷史資料線性成長」衝突。incremental 只省下 fact 本身的寫入（真實資料 fact_sales 約 1.3 s 對 6 s），intermediate 約 8 s 每次都要付。整份資料集（約 100 萬列）下單次 build 約 11–12 s，對 Demo 可以接受；若要真正符合 User Story 39，需要把重複判斷與取消對應改成只看「受影響的發票／客戶」的 incremental intermediate，代價是規則更複雜、更容易與 full refresh 不一致，留待作者決定。
+- 欄位改變時（例如整合審查替兩張 fact 加上 `country`），既有的資料庫要執行一次 `uv run python -m retail_platform.pipeline --full-refresh`（`on_schema_change='fail'` 會擋下沒有 full refresh 的執行）。
 - 驗收標準是「incremental 的 marts = full refresh 的 marts」，由 tests/test_idempotency.py 逐一情境比對。
 - `rejected_transactions`、`data_quality_flags` 的 created_at 改為原始列的載入時間，重跑不會變（Proposed，待作者確認）。
 

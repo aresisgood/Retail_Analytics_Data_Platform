@@ -1,4 +1,7 @@
-"""Run Summary：每次 Pipeline Run 在 audit.pipeline_run_summary 新增一列（append-only）。
+"""Run Summary：每一次 Pipeline Run 嘗試在 audit.pipeline_run_summary 新增一列（append-only）。
+
+「一次嘗試」：單一指令的一次 pipeline.run()，或每日 DAG 裡 load／dbt build 的每一次失敗
+（含 Airflow retry）與最後成功的那一次。所以同一天可能有好幾列，最新的 SUCCESS 才是統計依據。
 
 分工（docs/spec.md「Run Summary」）：
     - 「怎麼數」寫在 dbt 的 marts.run_summary_metrics（一列，這次 build 後整個倉儲的狀態），
