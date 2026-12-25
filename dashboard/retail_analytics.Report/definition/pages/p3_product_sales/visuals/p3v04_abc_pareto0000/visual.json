@@ -123,7 +123,7 @@
               },
               "queryRef": "Divide(Sum(marts mart_product_abc.gross_revenue), ScopedEval(Sum(marts mart_product_abc.gross_revenue), []))",
               "nativeQueryRef": "Sum of gross_revenue",
-              "displayName": "毛營收占比"
+              "displayName": "銷售總額占比"
             }
           ]
         }
@@ -411,7 +411,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'商品數占比與毛營收占比並列（Pareto 結構）'"
+                  "Value": "'商品數占比與銷售總額占比並列（Pareto 結構）'"
                 }
               }
             },

@@ -54,6 +54,26 @@
               "queryRef": "Sum(marts mart_country.gross_revenue_share)",
               "nativeQueryRef": "Sum of gross_revenue_share",
               "displayName": "營收占比"
+            },
+            {
+              "field": {
+                "Aggregation": {
+                  "Expression": {
+                    "Column": {
+                      "Expression": {
+                        "SourceRef": {
+                          "Entity": "marts mart_country"
+                        }
+                      },
+                      "Property": "aov"
+                    }
+                  },
+                  "Function": 0
+                }
+              },
+              "queryRef": "Sum(marts mart_country.aov)",
+              "nativeQueryRef": "Sum of aov",
+              "displayName": "客單價 (AOV)"
             }
           ]
         },
@@ -77,7 +97,7 @@
               },
               "queryRef": "Sum(marts mart_country.gross_revenue)",
               "nativeQueryRef": "Sum of gross_revenue",
-              "displayName": "毛營收"
+              "displayName": "銷售總額"
             }
           ]
         }
@@ -329,7 +349,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'依毛營收排名前 10 大國家，滑鼠移至長條可檢視各國營收占比'"
+                  "Value": "'依銷售總額排名前 10 大國家，滑鼠移至長條可檢視各國營收占比與客單價 (AOV)'"
                 }
               }
             },

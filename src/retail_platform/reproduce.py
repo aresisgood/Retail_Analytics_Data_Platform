@@ -13,7 +13,9 @@
 
 為什麼重跑也安全（Idempotent）：
     - 來源模擬器的輸出具確定性，重切一次檔案內容完全相同；
-    - Loader 依檔案內容判斷，沒變的檔案直接 SKIPPED；dbt 的 incremental fact 只處理新的資料。
+    - Loader 依檔案內容判斷，沒變的檔案直接 SKIPPED；dbt 的 incremental fact 只更新新載入與
+      受影響的列，其餘 intermediate、維度與稽核表雖每次整張重建，但規則具確定性且稽核表時間
+      取自載入時間（ADR 0003）。
     所以對已經有資料的資料庫再跑一次，數字不變；想「從空資料庫」驗證，就先把資料庫清空
     （docker compose down -v），見 README。
 """

@@ -132,6 +132,7 @@ Q2_PEAK_COHORTS = f"""
 """
 
 # 回購率只看觀察期滿 12 個月的 cohort：越晚首購，觀察期越短，回購率天生偏低
+# （mart_repeat_purchase 計算的是整個資料期間是否回購，不限首購後一年內）
 Q2_REPEAT_PURCHASE = """
     WITH mature AS (
         SELECT cohort_month

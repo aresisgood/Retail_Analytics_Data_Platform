@@ -53,7 +53,7 @@
               },
               "queryRef": "Sum(marts mart_time_patterns.avg_gross_revenue_per_trading_day)",
               "nativeQueryRef": "Sum of avg_gross_revenue_per_trading_day",
-              "displayName": "平均每營業日毛營收"
+              "displayName": "平均每營業日銷售總額"
             }
           ]
         }
@@ -334,7 +334,7 @@
             "text": {
               "expr": {
                 "Literal": {
-                  "Value": "'以「平均每營業日毛營收」衡量，消除各月營業天數不同之偏差'"
+                  "Value": "'以「平均每營業日銷售總額」衡量，消除各月營業天數不同之偏差'"
                 }
               }
             },

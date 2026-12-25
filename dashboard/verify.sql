@@ -21,7 +21,7 @@ FROM marts.mart_kpi_monthly
 WHERE month_status = 'Incomplete month';
 
 \echo '=== 1-3 國家別營收 Top 10'
-SELECT gross_revenue_rank, country, gross_revenue, gross_revenue_share
+SELECT gross_revenue_rank, country, gross_revenue, gross_revenue_share, aov
 FROM marts.mart_country
 WHERE gross_revenue_rank <= 10
 ORDER BY gross_revenue_rank;

@@ -102,7 +102,7 @@ Power BI 設定裡，不會進 git。
 | KPI 卡片 ×5 | 卡片 | `mart_kpi_overall` 的 `net_revenue`、`orders`、`identified_customers`、`aov`、`guest_gross_revenue_share`（各一張，彙總 Sum） | 不用（這張表只有一列） |
 | MoM 卡片 | 卡片 | `mart_kpi_monthly.mom_growth`（Sum） | `month_status` = Complete month；`month_start` 用 **前 N 個**：上 1 個，依 `month_start` 的「最新」 |
 | 月營收趨勢 | 群組直條圖 | X：`month_start`；Y：`net_revenue`；圖例：`month_status` | 不用 |
-| 國家別營收 | 群組橫條圖 | Y：`country`；X：`gross_revenue`；工具提示：`gross_revenue_share` | `gross_revenue_rank` ≤ 10 |
+| 國家別營收 | 群組橫條圖 | Y：`country`；X：`gross_revenue`；工具提示：`gross_revenue_share`、`aov` | `gross_revenue_rank` ≤ 10 |
 | Top 10 商品 | 群組橫條圖 | Y：`product_name`；X：`net_revenue` | `product_name` 用前 N 個：上 10 個，依 `net_revenue` |
 
 要點：

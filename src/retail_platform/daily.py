@@ -81,8 +81,10 @@ def _load_log_reasons(source_files: list[str]) -> str:
 
 
 def build_day(day_load: DayLoad) -> None:
-    """dbt build。incremental fact 只處理新載入的原始列，所以每天只多花當天的量。
+    """執行 dbt build。
 
+    incremental fact 只更新新載入與受影響的列；intermediate、維度與稽核表仍每次整張重建
+    （ADR 0003）。
     失敗時先寫一列 FAILED 的 Run Summary（含失敗原因），再把例外往上丟讓 Airflow 標記失敗、
     排定 retry。每一次失敗的嘗試都各留一列，retry 的經過在 Run Summary 裡也看得到。
     """
