@@ -310,8 +310,11 @@
   - **Executive Overview**：KPI 卡片、月營收趨勢（標示不完整月份）、國家別營收、Top 商品、訪客交易占比
   - **Customer Analysis**：RFM 分群、Cohort 留存熱力圖、回購率、客戶營收分布、客戶地理分布
   - **Product & Sales Analysis**：ABC 分級、Top 商品、數量、時段熱力圖、取消分析
-- 交付物：`.pbix` 檔、三頁截圖、一個操作 GIF、匯出的 PDF。
+- 交付物：PBIP/PBIR 專案原始碼（`dashboard/retail_analytics.pbip`、`retail_analytics.Report/`、`retail_analytics.SemanticModel/`）、單檔 `.pbix`（含離線匯入資料供 Reviewer 直接開啟）、三頁截圖、一個操作 GIF、匯出的 PDF。
 - 實作（Ticket 14）：製作步驟、每張圖的欄位與篩選寫在 `dashboard/README.md`，交付物也放在 `dashboard/`。不寫任何 DAX measure、計算欄或 Power Query 轉換，只用 Sum／計數與視覺效果篩選（含 Top N）；匯入時關閉自動偵測關聯，各分析 mart 彼此獨立。為了做到這點，marts 補了 `month_status`、`guest_gross_revenue_share`、`net_revenue_rank`／`net_revenue_decile`、商品淨額，以及新的 `mart_weekday_hour`（見上方各 mart）。數字核對用 `dashboard/verify.sql`，每段對應一張圖。
+- **PBIP + `.pbix` 雙軌策略（作者確認 2026-12-25）**：
+  - **PBIP/PBIR 為 Git 版控原始碼（Source of Truth）**：TMDL 與 PBIR JSON 可做 code review、diff 與 `powerbi-report-author validate` 檢查；`.gitignore` 排除 per-user 狀態與資料快取（`localSettings.json`、`cache.abf`、`unappliedChanges.json`）。
+  - **`.pbix` 為 Reviewer 離線預覽檔**：由 Power BI Desktop 載入 PBIP 後另存為 `dashboard/retail_analytics.pbix`，內含已匯入的公開資料集 marts，方便未啟動本機倉儲的 Reviewer 直接開啟操作；每次調整 PBIP 後同步更新 `.pbix`、截圖與 PDF。
 
 ### CI
 

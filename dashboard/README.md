@@ -17,12 +17,15 @@
 
 ## 交付物放哪裡
 
-| 交付物 | 路徑 |
-|---|---|
-| Power BI 檔 | `dashboard/retail_analytics.pbix` |
-| 三頁截圖 | `dashboard/screenshots/01-executive-overview.png`、`02-customer-analysis.png`、`03-product-sales.png` |
-| 操作 GIF | `dashboard/screenshots/demo.gif` |
-| 匯出的 PDF | `dashboard/retail_analytics.pdf` |
+本專案採 **PBIP/PBIR（Git 版控原始碼）＋ `.pbix`（Reviewer 離線預覽檔）雙軌交付**：
+
+| 交付物 | 路徑 | 用途 |
+|---|---|---|
+| PBIP/PBIR 原始碼 | `dashboard/retail_analytics.pbip`、`retail_analytics.Report/`、`retail_analytics.SemanticModel/` | Git 版控來源（TMDL 與 PBIR JSON 可 diff、review 與 `powerbi-report-author validate`）；`.gitignore` 排除 `cache.abf` 等本機快取 |
+| Power BI 單檔 | `dashboard/retail_analytics.pbix` | 由 Power BI Desktop 開啟 PBIP 後另存，內含已匯入的公開資料集 marts，供未啟動倉儲的 Reviewer 離線開啟操作 |
+| 三頁截圖 | `dashboard/screenshots/01-executive-overview.png`、`02-customer-analysis.png`、`03-product-sales.png` | README 直接預覽用 |
+| 操作 GIF | `dashboard/screenshots/demo.gif` | 示範三頁導覽、篩選器互動與熱力圖工具提示 |
+| 匯出的 PDF | `dashboard/retail_analytics.pdf` | 靜態報告匯出檔 |
 
 `.pbix` 只存匯入後的 marts 資料（來自公開資料集），不存資料庫密碼：密碼存在你電腦的
 Power BI 設定裡，不會進 git。
@@ -70,7 +73,7 @@ Power BI 設定裡，不會進 git。
    | `marts.mart_weekday_hour` | 3：星期 × 小時熱力圖 |
    | `marts.mart_cancellation_analysis` | 3：取消商品、取消距下單天數 |
 
-5. 存檔為 `dashboard/retail_analytics.pbix`。
+5. 存檔為 `dashboard/retail_analytics.pbip`（以 Power BI Project 格式作版控開發），定稿後再於步驟 8 另存一份 `dashboard/retail_analytics.pbix` 供 Reviewer 離線檢視。
 
 ## 步驟 2：欄位設定（不寫 DAX，只改格式與排序）
 
@@ -120,7 +123,7 @@ Power BI 設定裡，不會進 git。
 
 | 圖 | 視覺效果 | 欄位 | 篩選 |
 |---|---|---|---|
-| RFM 分群 | 群組橫條圖 | Y：`segment`；X：`customer_id`（計數）與 `net_revenue`（Sum） | 不用 |
+| RFM 分群 | 折線與群組直條圖 | X：`segment`；欄 Y：`net_revenue`（Sum）；線 Y（次座標軸）：`customer_id`（計數），避免客戶數與金額同軸相差數千倍而壓扁 | 不用 |
 | 客戶營收分布 | 群組直條圖 | X：`net_revenue_decile`；Y：`net_revenue`（Sum）→ 右鍵「將值顯示為 → 總計的百分比」 | 不用 |
 | Cohort 留存熱力圖 | 矩陣 | 列：`cohort_month`；欄：`months_since_first`；值：`retention_rate`（Sum） | `is_complete_month` = True；`months_since_first` ≥ 1；`cohort_month` 晚於 2009-12 |
 | 各首購月份回購率 | 折線圖 | X：`cohort_month`；Y：`repeat_purchase_rate`（Sum） | `cohort_month` 晚於 2009-12 |
@@ -187,14 +190,15 @@ Get-Content dashboard/verify.sql | docker exec -i retail_warehouse psql -U retai
 
 ## 步驟 8：匯出交付物
 
-1. **截圖**：每頁切到全螢幕檢視，用「Win + Shift + S」截整頁，存成 `dashboard/screenshots/` 下的三個 PNG。
-2. **操作 GIF**（約 20–30 秒）：用免費的 ScreenToGif 錄影，示範：
+1. **離線 `.pbix`**：在 Power BI Desktop 開啟最新版的 `dashboard/retail_analytics.pbip`，按「檔案 → 另存新檔 → Power BI 報表檔（`*.pbix`）」，存成 `dashboard/retail_analytics.pbix`（內含已匯入的公開資料集 marts，讓未啟動倉儲的 Reviewer 可直接離線檢視）。
+2. **截圖**：每頁切到全螢幕檢視並收合篩選窗格（或以 Desktop Bridge 擷取），存成 `dashboard/screenshots/` 下的三個 PNG。
+3. **操作 GIF**（約 20–30 秒）：用免費的 ScreenToGif 錄影，示範：
    切換三頁 → 在第 2 頁點分群篩選器（例如 At Risk）→ 滑過熱力圖看工具提示 → 在第 3 頁點 ABC 篩選器。
    存成 `dashboard/screenshots/demo.gif`，檔案盡量小於 10 MB（GitHub README 才載得快）。
-3. **PDF**：「檔案 → 匯出 → 匯出成 PDF」，存成 `dashboard/retail_analytics.pdf`。
+4. **PDF**：「檔案 → 匯出 → 匯出成 PDF」，存成 `dashboard/retail_analytics.pdf`。
 
 完成後，README 的 Dashboard 段落（Ticket 17）直接引用這些檔案。
 
 ## 資料更新後
 
-重新執行 Pipeline 後，在 Power BI 按「常用 → 重新整理」，再重新截圖與匯出 PDF。
+重新執行 Pipeline 後，在 Power BI Desktop 開啟 `dashboard/retail_analytics.pbip` 按「常用 → 重新整理」並存檔，再同步另存 `dashboard/retail_analytics.pbix`、重新截圖與匯出 PDF。
