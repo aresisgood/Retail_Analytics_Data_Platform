@@ -1,0 +1,81 @@
+table 'marts mart_cohort_retention'
+	lineageTag: 40076850-5733-4e3f-ac8a-ca159956e8e9
+
+	column cohort_month
+		dataType: dateTime
+		formatString: yyyy-mm
+		lineageTag: e4e08289-ba86-42e1-8e97-d2f628e8cefc
+		summarizeBy: none
+		sourceColumn: cohort_month
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column months_since_first
+		dataType: int64
+		formatString: 0
+		lineageTag: a345f00f-487f-4255-b563-0e39b16883c9
+		summarizeBy: none
+		sourceColumn: months_since_first
+
+		annotation SummarizationSetBy = User
+
+	column activity_month
+		dataType: dateTime
+		formatString: yyyy-mm
+		lineageTag: 39d8828a-45e4-475b-80dc-dfb256f8c2c9
+		summarizeBy: none
+		sourceColumn: activity_month
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column cohort_size
+		dataType: int64
+		formatString: #,0
+		lineageTag: c2adbf26-a0cc-4718-9d35-3c4517e665a0
+		summarizeBy: sum
+		sourceColumn: cohort_size
+
+		annotation SummarizationSetBy = Automatic
+
+	column customers
+		dataType: int64
+		formatString: #,0
+		lineageTag: d3223ff3-cc16-4af7-8c5f-08bb2bd0cb6e
+		summarizeBy: sum
+		sourceColumn: customers
+
+		annotation SummarizationSetBy = Automatic
+
+	column retention_rate
+		dataType: double
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 755e9b36-1a35-493e-938e-2cf55f2da586
+		summarizeBy: sum
+		sourceColumn: retention_rate
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_complete_month
+		dataType: boolean
+		formatString: """""""TRUE"""";""""TRUE"""";""""FALSE"""""""
+		lineageTag: 9c6c8564-300f-40b3-beed-82c2be441e5f
+		summarizeBy: none
+		sourceColumn: is_complete_month
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'marts mart_cohort_retention' = m
+		mode: import
+		source =
+				let
+				    來源 = PostgreSQL.Database("localhost:5433", "retail_dw"),
+				    marts_mart_cohort_retention = 來源{[Schema="marts",Item="mart_cohort_retention"]}[Data]
+				in
+				    marts_mart_cohort_retention
+
+	annotation PBI_ResultType = Table
+

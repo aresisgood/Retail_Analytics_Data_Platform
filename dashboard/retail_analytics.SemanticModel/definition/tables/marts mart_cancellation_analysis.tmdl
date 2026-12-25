@@ -1,0 +1,206 @@
+table 'marts mart_cancellation_analysis'
+	lineageTag: 42284b74-959a-458d-a459-100a711c3021
+
+	column raw_row_id
+		dataType: string
+		lineageTag: 002af3c0-d2a1-4179-b192-636ec7a9f108
+		summarizeBy: none
+		sourceColumn: raw_row_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column invoice_no
+		dataType: string
+		lineageTag: 740ada60-9c9e-4a31-9868-9c206f4f2b79
+		summarizeBy: none
+		sourceColumn: invoice_no
+
+		annotation SummarizationSetBy = Automatic
+
+	column cancel_date_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 8812071b-8afc-4e2c-acf1-071834a0dc1f
+		summarizeBy: none
+		sourceColumn: cancel_date_key
+
+		annotation SummarizationSetBy = User
+
+	column cancel_date
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 487fee96-34d2-467e-abfd-9ca31d9f4410
+		summarizeBy: none
+		sourceColumn: cancel_date
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column match_status
+		dataType: string
+		lineageTag: 193e351e-25cc-4dbb-bea1-79ad3854ba85
+		summarizeBy: none
+		sourceColumn: match_status
+
+		annotation SummarizationSetBy = Automatic
+
+	column matched_sales_key
+		dataType: string
+		lineageTag: 24b50727-84fd-4e57-af24-5ab6459c680
+		summarizeBy: none
+		sourceColumn: matched_sales_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column original_invoice_no
+		dataType: string
+		lineageTag: 90768251-34a2-4114-8239-1b0d680d5b0f
+		summarizeBy: none
+		sourceColumn: original_invoice_no
+
+		annotation SummarizationSetBy = Automatic
+
+	column original_date_key
+		dataType: int64
+		formatString: 0
+		lineageTag: 175b203e-0283-4420-b4df-6613f222b9b6
+		summarizeBy: none
+		sourceColumn: original_date_key
+
+		annotation SummarizationSetBy = User
+
+	column original_order_date
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 10fe534b-3b68-41c2-92b2-3cddfcbfcb6b
+		summarizeBy: none
+		sourceColumn: original_order_date
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column days_to_cancel
+		dataType: int64
+		formatString: #,0
+		lineageTag: 3aba69c7-a4c9-4340-b68a-82b173155b5b
+		summarizeBy: sum
+		sourceColumn: days_to_cancel
+
+		annotation SummarizationSetBy = Automatic
+
+	column days_to_cancel_bucket
+		dataType: string
+		lineageTag: e5ab443a-d2af-4e08-b9e7-558ee305f79e
+		summarizeBy: none
+		sourceColumn: days_to_cancel_bucket
+		sortByColumn: days_to_cancel_bucket_order
+
+		annotation SummarizationSetBy = Automatic
+
+	column days_to_cancel_bucket_order
+		dataType: int64
+		formatString: 0
+		lineageTag: 103d1e71-34c6-4978-aad0-be4503dea4c2
+		summarizeBy: none
+		sourceColumn: days_to_cancel_bucket_order
+
+		annotation SummarizationSetBy = User
+
+	column product_key
+		dataType: string
+		lineageTag: b6f6636e-c874-4d5f-beb0-592a976dea3d
+		summarizeBy: none
+		sourceColumn: product_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column stock_code
+		dataType: string
+		lineageTag: c2af9e57-3015-4ea9-9382-19baa58e0104
+		summarizeBy: none
+		sourceColumn: stock_code
+
+		annotation SummarizationSetBy = Automatic
+
+	column product_name
+		dataType: string
+		lineageTag: 61a7e72b-8e7f-4ef2-86e7-b73685cb7aa9
+		summarizeBy: none
+		sourceColumn: product_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column customer_key
+		dataType: string
+		lineageTag: b54b9e0b-b73a-4f95-ad27-344557f7d922
+		summarizeBy: none
+		sourceColumn: customer_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_guest
+		dataType: boolean
+		formatString: """""""TRUE"""";""""TRUE"""";""""FALSE"""""""
+		lineageTag: 1c60105b-c6fa-4043-b7a2-8263e8d3f556
+		summarizeBy: none
+		sourceColumn: is_guest
+
+		annotation SummarizationSetBy = Automatic
+
+	column country
+		dataType: string
+		lineageTag: f344fdb8-5451-4e9e-a220-e30523acdc9e
+		summarizeBy: none
+		sourceColumn: country
+
+		annotation SummarizationSetBy = Automatic
+
+	column cancelled_quantity
+		dataType: int64
+		formatString: #,0
+		lineageTag: 40c1b9b2-f0c7-4bdd-9aca-48d623986307
+		summarizeBy: sum
+		sourceColumn: cancelled_quantity
+
+		annotation SummarizationSetBy = Automatic
+
+	column unit_price
+		dataType: double
+		formatString: "£"#,0.00;-"£"#,0.00;"£"#,0.00
+		lineageTag: 32245257-68cf-41df-a015-043d1f9288a7
+		summarizeBy: sum
+		sourceColumn: unit_price
+
+		annotation SummarizationSetBy = Automatic
+
+	column cancelled_amount
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: 66c9a1f5-dd6d-4faf-a0dc-a54aee4fdd29
+		summarizeBy: sum
+		sourceColumn: cancelled_amount
+
+		annotation SummarizationSetBy = Automatic
+
+	column is_in_warmup_period
+		dataType: boolean
+		formatString: """""""TRUE"""";""""TRUE"""";""""FALSE"""""""
+		lineageTag: 55594a7f-406d-4373-9a17-0daa8fd07998
+		summarizeBy: none
+		sourceColumn: is_in_warmup_period
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'marts mart_cancellation_analysis' = m
+		mode: import
+		source =
+				let
+				    來源 = PostgreSQL.Database("localhost:5433", "retail_dw"),
+				    marts_mart_cancellation_analysis = 來源{[Schema="marts",Item="mart_cancellation_analysis"]}[Data]
+				in
+				    marts_mart_cancellation_analysis
+
+	annotation PBI_ResultType = Table
+

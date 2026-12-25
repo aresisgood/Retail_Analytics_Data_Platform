@@ -1,0 +1,145 @@
+table 'marts mart_product_abc'
+	lineageTag: 9fec19f9-05dc-4de5-9b5a-6fa00ccdeb1e
+
+	column product_key
+		dataType: string
+		lineageTag: 9065c73c-00ba-412f-919d-c73c043507fd
+		summarizeBy: none
+		sourceColumn: product_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column stock_code
+		dataType: string
+		lineageTag: af368f62-8245-4855-b5a6-5b6c0cbaecfe
+		summarizeBy: none
+		sourceColumn: stock_code
+
+		annotation SummarizationSetBy = Automatic
+
+	column product_name
+		dataType: string
+		lineageTag: cecdb2b5-0ba7-4f87-a240-6b2e7b2063c7
+		summarizeBy: none
+		sourceColumn: product_name
+
+		annotation SummarizationSetBy = Automatic
+
+	column gross_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: a40b6ed0-4fd1-4910-b272-eb7a3a3decdb
+		summarizeBy: sum
+		sourceColumn: gross_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column units_sold
+		dataType: int64
+		formatString: #,0
+		lineageTag: a185de05-a301-4f37-a433-b155ef0bbae3
+		summarizeBy: sum
+		sourceColumn: units_sold
+
+		annotation SummarizationSetBy = Automatic
+
+	column orders
+		dataType: int64
+		formatString: #,0
+		lineageTag: fe85e1b3-be99-47d4-9ae0-f47652540e3f
+		summarizeBy: sum
+		sourceColumn: orders
+
+		annotation SummarizationSetBy = Automatic
+
+	column gross_revenue_rank
+		dataType: int64
+		formatString: 0
+		lineageTag: a1604466-5dfc-4d75-8ef1-a29cf3677a6e
+		summarizeBy: none
+		sourceColumn: gross_revenue_rank
+
+		annotation SummarizationSetBy = User
+
+	column gross_revenue_share
+		dataType: double
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: ab854c9f-484c-489d-8eab-2885cc306bf9
+		summarizeBy: sum
+		sourceColumn: gross_revenue_share
+
+		annotation SummarizationSetBy = Automatic
+
+	column cumulative_gross_revenue_share
+		dataType: double
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 5181968a-b360-4b91-a7ba-1fd06b4746fb
+		summarizeBy: sum
+		sourceColumn: cumulative_gross_revenue_share
+
+		annotation SummarizationSetBy = Automatic
+
+	column abc_class
+		dataType: string
+		lineageTag: e86c3f3d-858b-416e-9f73-42db9715d587
+		summarizeBy: none
+		sourceColumn: abc_class
+
+		annotation SummarizationSetBy = Automatic
+
+	column cancelled_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: f5096230-fc65-40b7-b035-64949d06e635
+		summarizeBy: sum
+		sourceColumn: cancelled_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column cancellation_rate
+		dataType: double
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 7483ce1e-ebfe-4d0a-97be-ce234428fc89
+		summarizeBy: sum
+		sourceColumn: cancellation_rate
+
+		annotation SummarizationSetBy = Automatic
+
+	column net_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: 5e05fa57-b32e-4122-a802-0d36d6e49982
+		summarizeBy: sum
+		sourceColumn: net_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column cancelled_units
+		dataType: int64
+		formatString: #,0
+		lineageTag: d5516e18-182e-4eb5-9572-fadb1049af8e
+		summarizeBy: sum
+		sourceColumn: cancelled_units
+
+		annotation SummarizationSetBy = Automatic
+
+	column net_units_sold
+		dataType: int64
+		formatString: #,0
+		lineageTag: 35e9adfb-3e46-4165-8501-636d73fb3ae2
+		summarizeBy: sum
+		sourceColumn: net_units_sold
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'marts mart_product_abc' = m
+		mode: import
+		source =
+				let
+				    來源 = PostgreSQL.Database("localhost:5433", "retail_dw"),
+				    marts_mart_product_abc = 來源{[Schema="marts",Item="mart_product_abc"]}[Data]
+				in
+				    marts_mart_product_abc
+
+	annotation PBI_ResultType = Table
+

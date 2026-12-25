@@ -27,3 +27,11 @@ dbt/dbt_packages/
 
 # Claude Code subagent worktrees (temporary)
 .claude/worktrees/
+
+# Local agent skills (not committed to git)
+.agents/
+
+# Power BI PBIP per-user local state and data cache
+**/.pbi/localSettings.json
+**/.pbi/cache.abf
+**/.pbi/unappliedChanges.json

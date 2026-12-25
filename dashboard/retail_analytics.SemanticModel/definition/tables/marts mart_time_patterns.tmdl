@@ -1,0 +1,112 @@
+table 'marts mart_time_patterns'
+	lineageTag: 9cb7b8c1-cfbe-4db2-9307-dbba225466b6
+
+	column pattern_type
+		dataType: string
+		lineageTag: 4aad8177-753e-4c94-b80a-1cd9638c8403
+		summarizeBy: none
+		sourceColumn: pattern_type
+
+		annotation SummarizationSetBy = Automatic
+
+	column period_value
+		dataType: int64
+		formatString: 0
+		lineageTag: ad64a319-80fb-468a-985c-2269cd36e262
+		summarizeBy: none
+		sourceColumn: period_value
+
+		annotation SummarizationSetBy = User
+
+	column period_label
+		dataType: string
+		lineageTag: 40855829-488e-4181-916c-192aac4de58f
+		summarizeBy: none
+		sourceColumn: period_label
+		sortByColumn: period_value
+
+		annotation SummarizationSetBy = Automatic
+
+	column calendar_days
+		dataType: int64
+		formatString: #,0
+		lineageTag: 3e25d211-e08f-42ab-9d55-8e78118cf237
+		summarizeBy: sum
+		sourceColumn: calendar_days
+
+		annotation SummarizationSetBy = Automatic
+
+	column trading_days
+		dataType: int64
+		formatString: #,0
+		lineageTag: f09a566d-789b-47f7-b8c9-dd4d3cb53c46
+		summarizeBy: sum
+		sourceColumn: trading_days
+
+		annotation SummarizationSetBy = Automatic
+
+	column trading_day_ratio
+		dataType: double
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 693b58ea-9eb3-4593-8e14-fe511a0c315a
+		summarizeBy: sum
+		sourceColumn: trading_day_ratio
+
+		annotation SummarizationSetBy = Automatic
+
+	column gross_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: 0bfca3e7-c79d-4a13-ba20-a1aaab8051b7
+		summarizeBy: sum
+		sourceColumn: gross_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column orders
+		dataType: double
+		formatString: #,0
+		lineageTag: 5e06dcf1-0bd3-4cd9-b661-879bad0ca6df
+		summarizeBy: sum
+		sourceColumn: orders
+
+		annotation SummarizationSetBy = Automatic
+
+	column units_sold
+		dataType: double
+		formatString: #,0
+		lineageTag: 19161008-c239-47a7-8974-651dfd42e7e4
+		summarizeBy: sum
+		sourceColumn: units_sold
+
+		annotation SummarizationSetBy = Automatic
+
+	column avg_gross_revenue_per_trading_day
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: 00a019d9-abe7-4341-bb5d-89e963fee182
+		summarizeBy: sum
+		sourceColumn: avg_gross_revenue_per_trading_day
+
+		annotation SummarizationSetBy = Automatic
+
+	column gross_revenue_share
+		dataType: double
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 7636df0d-6671-43c0-9a0d-4686ff36b32e
+		summarizeBy: sum
+		sourceColumn: gross_revenue_share
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'marts mart_time_patterns' = m
+		mode: import
+		source =
+				let
+				    來源 = PostgreSQL.Database("localhost:5433", "retail_dw"),
+				    marts_mart_time_patterns = 來源{[Schema="marts",Item="mart_time_patterns"]}[Data]
+				in
+				    marts_mart_time_patterns
+
+	annotation PBI_ResultType = Table
+

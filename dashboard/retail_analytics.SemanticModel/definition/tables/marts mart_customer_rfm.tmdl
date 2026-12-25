@@ -1,0 +1,140 @@
+table 'marts mart_customer_rfm'
+	lineageTag: 6d251572-87cf-4558-baf8-e5be00363b77
+
+	column customer_key
+		dataType: string
+		lineageTag: a880e2b2-17fa-4787-9f12-7a0bca206dc1
+		summarizeBy: none
+		sourceColumn: customer_key
+
+		annotation SummarizationSetBy = Automatic
+
+	column customer_id
+		dataType: string
+		lineageTag: 2d97a4f9-7bb8-4ef1-8848-b65f753efe37
+		summarizeBy: none
+		sourceColumn: customer_id
+
+		annotation SummarizationSetBy = Automatic
+
+	column reference_date
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: 21e79397-0131-4588-83a7-b94ffe79a151
+		summarizeBy: none
+		sourceColumn: reference_date
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column last_purchase_date
+		dataType: dateTime
+		formatString: Long Date
+		lineageTag: c9e2c30e-1dc0-4249-a040-7273293fefae
+		summarizeBy: none
+		sourceColumn: last_purchase_date
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column recency_days
+		dataType: int64
+		formatString: #,0
+		lineageTag: 14812ebd-80f0-4163-99b4-65385ec2a9df
+		summarizeBy: sum
+		sourceColumn: recency_days
+
+		annotation SummarizationSetBy = Automatic
+
+	column frequency
+		dataType: int64
+		formatString: #,0
+		lineageTag: d08ad27a-4284-4055-862b-a87722de3819
+		summarizeBy: sum
+		sourceColumn: frequency
+
+		annotation SummarizationSetBy = Automatic
+
+	column net_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: eeae2d01-3d70-44af-9d15-18e482a2d054
+		summarizeBy: sum
+		sourceColumn: net_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column r_score
+		dataType: int64
+		formatString: 0
+		lineageTag: ed7219dc-4d57-47f4-9676-a694222f97b5
+		summarizeBy: none
+		sourceColumn: r_score
+
+		annotation SummarizationSetBy = User
+
+	column f_score
+		dataType: int64
+		formatString: 0
+		lineageTag: d66770c1-b6b1-4a8d-95b6-97d97f4b03c2
+		summarizeBy: none
+		sourceColumn: f_score
+
+		annotation SummarizationSetBy = User
+
+	column m_score
+		dataType: int64
+		formatString: 0
+		lineageTag: a508ef3c-f081-46b8-b44d-21f041cfeb05
+		summarizeBy: none
+		sourceColumn: m_score
+
+		annotation SummarizationSetBy = User
+
+	column net_revenue_rank
+		dataType: int64
+		formatString: 0
+		lineageTag: fd319175-e54e-443f-91de-925ee3315590
+		summarizeBy: none
+		sourceColumn: net_revenue_rank
+
+		annotation SummarizationSetBy = User
+
+	column net_revenue_decile
+		dataType: int64
+		formatString: 0
+		lineageTag: c8dd4719-7502-485d-b6d0-79f945ab9789
+		summarizeBy: none
+		sourceColumn: net_revenue_decile
+
+		annotation SummarizationSetBy = User
+
+	column rfm_cell
+		dataType: string
+		lineageTag: 45eb2bfa-fc25-42b1-80f6-039c7aced9e1
+		summarizeBy: none
+		sourceColumn: rfm_cell
+
+		annotation SummarizationSetBy = Automatic
+
+	column segment
+		dataType: string
+		lineageTag: e07db5e5-c0fd-4deb-b69b-a2a05f30af57
+		summarizeBy: none
+		sourceColumn: segment
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'marts mart_customer_rfm' = m
+		mode: import
+		source =
+				let
+				    來源 = PostgreSQL.Database("localhost:5433", "retail_dw"),
+				    marts_mart_customer_rfm = 來源{[Schema="marts",Item="mart_customer_rfm"]}[Data]
+				in
+				    marts_mart_customer_rfm
+
+	annotation PBI_ResultType = Table
+

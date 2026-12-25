@@ -1,0 +1,9 @@
+{
+  "$schema": "https://developer.microsoft.com/json-schemas/fabric/item/report/definition/pagesMetadata/1.1.0/schema.json",
+  "pageOrder": [
+    "4412f54deaad8e7862a7",
+    "p2_customer_analysis",
+    "p3_product_sales"
+  ],
+  "activePageName": "4412f54deaad8e7862a7"
+}

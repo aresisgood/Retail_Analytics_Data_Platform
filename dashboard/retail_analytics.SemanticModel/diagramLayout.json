@@ -1,0 +1,152 @@
+{
+  "version": "1.1.0",
+  "diagrams": [
+    {
+      "ordinal": 0,
+      "scrollPosition": {
+        "x": 0,
+        "y": 0
+      },
+      "nodes": [
+        {
+          "location": {
+            "x": 0,
+            "y": 0
+          },
+          "nodeIndex": "marts mart_cancellation_analysis",
+          "nodeLineageTag": "42284b74-959a-458d-a459-100a711c3021",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 284,
+            "y": 26
+          },
+          "nodeIndex": "marts mart_cohort_retention",
+          "nodeLineageTag": "40076850-5733-4e3f-ac8a-ca159956e8e9",
+          "size": {
+            "height": 248,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 568,
+            "y": 0
+          },
+          "nodeIndex": "marts mart_country",
+          "nodeLineageTag": "f23b77f1-0360-4472-b2af-e6ecf37904d9",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 852,
+            "y": 0
+          },
+          "nodeIndex": "marts mart_customer_rfm",
+          "nodeLineageTag": "6d251572-87cf-4558-baf8-e5be00363b77",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 1136,
+            "y": 0
+          },
+          "nodeIndex": "marts mart_kpi_monthly",
+          "nodeLineageTag": "df5719aa-b3b7-4bd4-8d3d-352042040863",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 1420,
+            "y": 0
+          },
+          "nodeIndex": "marts mart_kpi_overall",
+          "nodeLineageTag": "e7249f86-2e33-47e9-9386-2e075a824bd2",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 1704,
+            "y": 0
+          },
+          "nodeIndex": "marts mart_product_abc",
+          "nodeLineageTag": "9fec19f9-05dc-4de5-9b5a-6fa00ccdeb1e",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 1988,
+            "y": 62
+          },
+          "nodeIndex": "marts mart_repeat_purchase",
+          "nodeLineageTag": "0d4964bb-3146-457e-9771-c7750e315c60",
+          "size": {
+            "height": 176,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 2272,
+            "y": 0
+          },
+          "nodeIndex": "marts mart_time_patterns",
+          "nodeLineageTag": "9cb7b8c1-cfbe-4db2-9307-dbba225466b6",
+          "size": {
+            "height": 300,
+            "width": 234
+          },
+          "zIndex": 0
+        },
+        {
+          "location": {
+            "x": 2556,
+            "y": 14
+          },
+          "nodeIndex": "marts mart_weekday_hour",
+          "nodeLineageTag": "495aa17b-e59f-4520-a7ac-98ae39e522ec",
+          "size": {
+            "height": 272,
+            "width": 234
+          },
+          "zIndex": 0
+        }
+      ],
+      "name": "所有資料表",
+      "zoomValue": 100,
+      "pinKeyFieldsToTop": false,
+      "showExtraHeaderInfo": false,
+      "hideKeyFieldsWhenCollapsed": false,
+      "tablesLocked": false
+    }
+  ],
+  "selectedDiagram": "所有資料表",
+  "defaultDiagram": "所有資料表"
+}

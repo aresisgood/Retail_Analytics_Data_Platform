@@ -1,0 +1,63 @@
+{
+  "name": "RetailExecutive-a1b2c3d4.json",
+  "dataColors": [
+    "#1E4E79",
+    "#0D9488",
+    "#D97706",
+    "#C83E4D",
+    "#64748B",
+    "#3B82F6",
+    "#7C3AED",
+    "#10B981",
+    "#F59E0B",
+    "#6366F1"
+  ],
+  "good": "#0D9488",
+  "neutral": "#D97706",
+  "bad": "#C83E4D",
+  "maximum": "#1E4E79",
+  "center": "#93C5FD",
+  "minimum": "#EFF6FF",
+  "null": "#CBD5E1",
+  "foreground": "#0F172A",
+  "foregroundNeutralSecondary": "#475569",
+  "foregroundNeutralTertiary": "#94A3B8",
+  "background": "#FFFFFF",
+  "backgroundLight": "#F1F5F9",
+  "backgroundNeutral": "#E2E8F0",
+  "tableAccent": "#1E4E79",
+  "textClasses": {
+    "callout": {
+      "fontSize": 22,
+      "fontFace": "Segoe UI Semibold",
+      "color": "#0F172A"
+    },
+    "title": {
+      "fontSize": 12,
+      "fontFace": "Segoe UI Semibold",
+      "color": "#0F172A"
+    },
+    "header": {
+      "fontSize": 11,
+      "fontFace": "Segoe UI Semibold",
+      "color": "#0F172A"
+    },
+    "label": {
+      "fontSize": 10,
+      "fontFace": "Segoe UI",
+      "color": "#0F172A"
+    }
+  },
+  "visualStyles": {
+    "pivotTable": {
+      "*": {
+        "columnHeaders": [
+          {
+            "autoSizeColumnWidth": true,
+            "columnAdjustment": "growToFit"
+          }
+        ]
+      }
+    }
+  }
+}

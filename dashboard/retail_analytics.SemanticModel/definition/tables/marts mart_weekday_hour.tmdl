@@ -1,0 +1,86 @@
+table 'marts mart_weekday_hour'
+	lineageTag: 495aa17b-e59f-4520-a7ac-98ae39e522ec
+
+	column day_of_week
+		dataType: int64
+		formatString: 0
+		lineageTag: 02fa7e30-abc6-4114-b81d-3c1d4d1415c7
+		summarizeBy: none
+		sourceColumn: day_of_week
+
+		annotation SummarizationSetBy = User
+
+	column day_name
+		dataType: string
+		lineageTag: 3dda13da-b786-4860-b294-a07911952677
+		summarizeBy: none
+		sourceColumn: day_name
+		sortByColumn: day_of_week
+
+		annotation SummarizationSetBy = Automatic
+
+	column transaction_hour
+		dataType: int64
+		formatString: 0
+		lineageTag: c903f6b4-1355-49bb-94df-a8567b7712ff
+		summarizeBy: none
+		sourceColumn: transaction_hour
+
+		annotation SummarizationSetBy = User
+
+	column hour_label
+		dataType: string
+		lineageTag: b345ea8d-4313-4583-87bf-f880ec5f2af5
+		summarizeBy: none
+		sourceColumn: hour_label
+		sortByColumn: transaction_hour
+
+		annotation SummarizationSetBy = Automatic
+
+	column gross_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: 423eaa05-9186-48e6-a920-5eb19e0c314f
+		summarizeBy: sum
+		sourceColumn: gross_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column orders
+		dataType: double
+		formatString: #,0
+		lineageTag: 10b34c92-cd9f-4cbb-a33e-a1ad4df0e294
+		summarizeBy: sum
+		sourceColumn: orders
+
+		annotation SummarizationSetBy = Automatic
+
+	column units_sold
+		dataType: double
+		formatString: #,0
+		lineageTag: de78bdff-0c56-4d7b-a32b-ca4f8346b573
+		summarizeBy: sum
+		sourceColumn: units_sold
+
+		annotation SummarizationSetBy = Automatic
+
+	column gross_revenue_share
+		dataType: double
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 78670de4-a917-4eff-a303-8d2f4bcea847
+		summarizeBy: sum
+		sourceColumn: gross_revenue_share
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'marts mart_weekday_hour' = m
+		mode: import
+		source =
+				let
+				    來源 = PostgreSQL.Database("localhost:5433", "retail_dw"),
+				    marts_mart_weekday_hour = 來源{[Schema="marts",Item="mart_weekday_hour"]}[Data]
+				in
+				    marts_mart_weekday_hour
+
+	annotation PBI_ResultType = Table
+

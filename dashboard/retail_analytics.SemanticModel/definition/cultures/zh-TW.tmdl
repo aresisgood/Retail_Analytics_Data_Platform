@@ -1,0 +1,326 @@
+cultureInfo zh-TW
+
+	linguisticMetadata =
+			{
+			  "Version": "2.0.0",
+			  "Language": "en-US",
+			  "Entities": {
+			    "marts_mart_kpi_monthly.month_start": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_kpi_monthly",
+			          "ConceptualProperty": "month_start"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "月份": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_kpi_monthly.month_status": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_kpi_monthly",
+			          "ConceptualProperty": "month_status"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "月份完整度": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_country.country": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_country",
+			          "ConceptualProperty": "country"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "國家": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_product_abc.product_name": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_product_abc",
+			          "ConceptualProperty": "product_name"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "商品名稱": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_product_abc.abc_class": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_product_abc",
+			          "ConceptualProperty": "abc_class"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "ABC 分級": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_customer_rfm.segment": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_customer_rfm",
+			          "ConceptualProperty": "segment"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "RFM 分群": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_customer_rfm.net_revenue_decile": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_customer_rfm",
+			          "ConceptualProperty": "net_revenue_decile"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "客戶營收十分位": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_cohort_retention.cohort_month": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_cohort_retention",
+			          "ConceptualProperty": "cohort_month"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "首購月份": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_cohort_retention.months_since_first": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_cohort_retention",
+			          "ConceptualProperty": "months_since_first"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "經過月數": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_repeat_purchase.cohort_month": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_repeat_purchase",
+			          "ConceptualProperty": "cohort_month"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "首購月份": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_time_patterns.period_label": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_time_patterns",
+			          "ConceptualProperty": "period_label"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "月份": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_weekday_hour.day_name": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_weekday_hour",
+			          "ConceptualProperty": "day_name"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "星期": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_weekday_hour.hour_label": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_weekday_hour",
+			          "ConceptualProperty": "hour_label"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "時段": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_cancellation_analysis.days_to_cancel_bucket": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_cancellation_analysis",
+			          "ConceptualProperty": "days_to_cancel_bucket"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "取消距下單天數": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    },
+			    "marts_mart_cancellation_analysis.product_name": {
+			      "Definition": {
+			        "Binding": {
+			          "ConceptualEntity": "marts mart_cancellation_analysis",
+			          "ConceptualProperty": "product_name"
+			        }
+			      },
+			      "State": "Generated",
+			      "Terms": [
+			        {
+			          "商品名稱": {
+			            "State": "Suggested",
+			            "Source": {
+			              "Type": "External",
+			              "Agent": "PowerBI.VisualColumnRename"
+			            },
+			            "Weight": 0.9
+			          }
+			        }
+			      ]
+			    }
+			  }
+			}
+		contentType: json
+

@@ -1,0 +1,150 @@
+table 'marts mart_kpi_monthly'
+	lineageTag: df5719aa-b3b7-4bd4-8d3d-352042040863
+
+	column month_start
+		dataType: dateTime
+		formatString: yyyy-mm
+		lineageTag: c12f0dc6-ca80-47f2-b0e7-3d6d917a71d5
+		summarizeBy: none
+		sourceColumn: month_start
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column year
+		dataType: int64
+		formatString: 0
+		lineageTag: c28387eb-77be-4c0c-8132-c64522c4adae
+		summarizeBy: none
+		sourceColumn: year
+
+		annotation SummarizationSetBy = User
+
+	column month
+		dataType: int64
+		formatString: 0
+		lineageTag: 0667fea8-598b-4027-8206-e6523351f5d2
+		summarizeBy: none
+		sourceColumn: month
+
+		annotation SummarizationSetBy = User
+
+	column is_complete_month
+		dataType: boolean
+		formatString: """""""TRUE"""";""""TRUE"""";""""FALSE"""""""
+		lineageTag: 0fb630ae-a7d4-4102-9063-c0796fcaa710
+		summarizeBy: none
+		sourceColumn: is_complete_month
+
+		annotation SummarizationSetBy = Automatic
+
+	column month_status
+		dataType: string
+		lineageTag: ee21f04a-2f91-47e3-b145-ac77bd1f5192
+		summarizeBy: none
+		sourceColumn: month_status
+
+		annotation SummarizationSetBy = Automatic
+
+	column gross_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: a41946be-08b6-4e33-9201-865772590d24
+		summarizeBy: sum
+		sourceColumn: gross_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column cancelled_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: 80830f94-6ebe-4c28-9868-a381da450448
+		summarizeBy: sum
+		sourceColumn: cancelled_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column net_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: 6780e2fe-0afe-45f2-b4c0-c3315aa97254
+		summarizeBy: sum
+		sourceColumn: net_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column orders
+		dataType: int64
+		formatString: #,0
+		lineageTag: 2d3b62b7-af63-4b79-9b71-5f5d510fa154
+		summarizeBy: sum
+		sourceColumn: orders
+
+		annotation SummarizationSetBy = Automatic
+
+	column aov
+		dataType: double
+		formatString: "£"#,0.00;-"£"#,0.00;"£"#,0.00
+		lineageTag: e7281f30-edb2-49a7-9b34-2e9cec539687
+		summarizeBy: sum
+		sourceColumn: aov
+
+		annotation SummarizationSetBy = Automatic
+
+	column units_sold
+		dataType: int64
+		formatString: #,0
+		lineageTag: 590dbd97-1da8-4aed-9b5f-ee02d0c703a7
+		summarizeBy: sum
+		sourceColumn: units_sold
+
+		annotation SummarizationSetBy = Automatic
+
+	column identified_customers
+		dataType: int64
+		formatString: #,0
+		lineageTag: 2cdb4252-d511-41b6-aa1b-5be645e57e76
+		summarizeBy: sum
+		sourceColumn: identified_customers
+
+		annotation SummarizationSetBy = Automatic
+
+	column guest_gross_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: 3b1fdc45-a7ac-4035-bd1f-5b606a2e7f48
+		summarizeBy: sum
+		sourceColumn: guest_gross_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column previous_month_net_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: 46e5c2af-f398-45cd-a4ef-46e95b35727e
+		summarizeBy: sum
+		sourceColumn: previous_month_net_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column mom_growth
+		dataType: double
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 3b04e291-87ee-4f36-86f9-874b5ed14b56
+		summarizeBy: sum
+		sourceColumn: mom_growth
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'marts mart_kpi_monthly' = m
+		mode: import
+		source =
+				let
+				    來源 = PostgreSQL.Database("localhost:5433", "retail_dw"),
+				    marts_mart_kpi_monthly = 來源{[Schema="marts",Item="mart_kpi_monthly"]}[Data]
+				in
+				    marts_mart_kpi_monthly
+
+	annotation PBI_ResultType = Table
+

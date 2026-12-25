@@ -1,0 +1,52 @@
+table 'marts mart_repeat_purchase'
+	lineageTag: 0d4964bb-3146-457e-9771-c7750e315c60
+
+	column cohort_month
+		dataType: dateTime
+		formatString: yyyy-mm
+		lineageTag: 567b5a68-7309-4e6a-900f-b74a2e0db59b
+		summarizeBy: none
+		sourceColumn: cohort_month
+
+		annotation SummarizationSetBy = Automatic
+
+		annotation UnderlyingDateTimeDataType = Date
+
+	column new_customers
+		dataType: int64
+		formatString: #,0
+		lineageTag: f0ee9735-dc18-4d28-b516-742e76dca211
+		summarizeBy: sum
+		sourceColumn: new_customers
+
+		annotation SummarizationSetBy = Automatic
+
+	column repeat_customers
+		dataType: int64
+		formatString: #,0
+		lineageTag: 5992cff5-c5be-493b-ae4e-2203ca3f8251
+		summarizeBy: sum
+		sourceColumn: repeat_customers
+
+		annotation SummarizationSetBy = Automatic
+
+	column repeat_purchase_rate
+		dataType: double
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: c3796195-a321-4348-a9f7-bbd2d8260b86
+		summarizeBy: sum
+		sourceColumn: repeat_purchase_rate
+
+		annotation SummarizationSetBy = Automatic
+
+	partition 'marts mart_repeat_purchase' = m
+		mode: import
+		source =
+				let
+				    來源 = PostgreSQL.Database("localhost:5433", "retail_dw"),
+				    marts_mart_repeat_purchase = 來源{[Schema="marts",Item="mart_repeat_purchase"]}[Data]
+				in
+				    marts_mart_repeat_purchase
+
+	annotation PBI_ResultType = Table
+

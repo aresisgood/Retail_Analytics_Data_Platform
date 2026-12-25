@@ -1,0 +1,121 @@
+table 'marts mart_country'
+	lineageTag: f23b77f1-0360-4472-b2af-e6ecf37904d9
+
+	column country
+		dataType: string
+		lineageTag: 37b95d06-ff9f-4ecd-bc22-8240a909a640
+		summarizeBy: none
+		sourceColumn: country
+
+		annotation SummarizationSetBy = Automatic
+
+	column gross_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: 933875e0-ea12-41e3-9752-bbc667c92a0f
+		summarizeBy: sum
+		sourceColumn: gross_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column cancelled_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: bf30cbf9-5d87-43ff-aba3-d1bedbe2e9a4
+		summarizeBy: sum
+		sourceColumn: cancelled_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column net_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: 5576cb8a-3850-48f0-a535-1f0b9d0d5ff3
+		summarizeBy: sum
+		sourceColumn: net_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column cancellation_rate
+		dataType: double
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 10ede06c-d62f-4b79-85be-a8e69fd2767b
+		summarizeBy: sum
+		sourceColumn: cancellation_rate
+
+		annotation SummarizationSetBy = Automatic
+
+	column orders
+		dataType: int64
+		formatString: #,0
+		lineageTag: b2f37d19-d4ff-44af-8f7c-a9b12f5aabc8
+		summarizeBy: sum
+		sourceColumn: orders
+
+		annotation SummarizationSetBy = Automatic
+
+	column aov
+		dataType: double
+		formatString: "£"#,0.00;-"£"#,0.00;"£"#,0.00
+		lineageTag: eafc5185-5daf-4674-bef1-7b7a0a7a5827
+		summarizeBy: sum
+		sourceColumn: aov
+
+		annotation SummarizationSetBy = Automatic
+
+	column units_sold
+		dataType: int64
+		formatString: #,0
+		lineageTag: 116d86d8-a1bc-4328-a539-d15f861552c8
+		summarizeBy: sum
+		sourceColumn: units_sold
+
+		annotation SummarizationSetBy = Automatic
+
+	column identified_customers
+		dataType: int64
+		formatString: #,0
+		lineageTag: 0dea2ee9-1321-4b76-8b14-0e27f48b4f44
+		summarizeBy: sum
+		sourceColumn: identified_customers
+
+		annotation SummarizationSetBy = Automatic
+
+	column guest_gross_revenue
+		dataType: double
+		formatString: "£"#,0;-"£"#,0;"£"#,0
+		lineageTag: 13873b2d-07d1-48a1-873f-4d4b6e2a7cbc
+		summarizeBy: sum
+		sourceColumn: guest_gross_revenue
+
+		annotation SummarizationSetBy = Automatic
+
+	column gross_revenue_share
+		dataType: double
+		formatString: 0.0%;-0.0%;0.0%
+		lineageTag: 9406df00-0d1c-405f-8c91-d04442da1a33
+		summarizeBy: sum
+		sourceColumn: gross_revenue_share
+
+		annotation SummarizationSetBy = Automatic
+
+	column gross_revenue_rank
+		dataType: int64
+		formatString: 0
+		lineageTag: f2c68cbc-fe48-4718-833d-285473f4a8fa
+		summarizeBy: none
+		sourceColumn: gross_revenue_rank
+
+		annotation SummarizationSetBy = User
+
+	partition 'marts mart_country' = m
+		mode: import
+		source =
+				let
+				    來源 = PostgreSQL.Database("localhost:5433", "retail_dw"),
+				    marts_mart_country = 來源{[Schema="marts",Item="mart_country"]}[Data]
+				in
+				    marts_mart_country
+
+	annotation PBI_ResultType = Table
+

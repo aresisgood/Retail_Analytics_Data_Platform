@@ -1,0 +1,28 @@
+model Model
+	culture: zh-TW
+	defaultPowerBIDataSourceVersion: powerBI_V3
+	sourceQueryCulture: zh-TW
+	valueFilterBehavior: independent
+	dataAccessOptions
+		legacyRedirects
+		returnErrorValuesAsNull
+
+annotation __PBI_TimeIntelligenceEnabled = 0
+
+annotation PBI_ProTooling = ["DevMode"]
+
+annotation PBI_QueryOrder = ["marts mart_cancellation_analysis","marts mart_cohort_retention","marts mart_country","marts mart_customer_rfm","marts mart_kpi_monthly","marts mart_kpi_overall","marts mart_product_abc","marts mart_repeat_purchase","marts mart_time_patterns","marts mart_weekday_hour"]
+
+ref table 'marts mart_kpi_overall'
+ref table 'marts mart_kpi_monthly'
+ref table 'marts mart_country'
+ref table 'marts mart_product_abc'
+ref table 'marts mart_customer_rfm'
+ref table 'marts mart_cohort_retention'
+ref table 'marts mart_repeat_purchase'
+ref table 'marts mart_time_patterns'
+ref table 'marts mart_weekday_hour'
+ref table 'marts mart_cancellation_analysis'
+
+ref cultureInfo zh-TW
+
