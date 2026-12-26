@@ -26,7 +26,7 @@ from pathlib import Path
 from dbt.cli.main import dbtRunner
 
 from retail_platform import run_summary
-from retail_platform.loader import FileResult, load
+from retail_platform.loader import FileResult, LoadStatus, load
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DBT_DIR = PROJECT_ROOT / "dbt"
@@ -148,7 +148,7 @@ def main(argv: list[str] | None = None) -> None:
         date_range = (args.start or date.min, args.end or date.max)
 
     for result in run(args.landing, full_refresh=args.full_refresh, date_range=date_range):
-        if result.status != "SKIPPED":
+        if result.status != LoadStatus.SKIPPED:
             print(f"{result.source_file}  {result.status}  rows={result.row_count}")
 
 

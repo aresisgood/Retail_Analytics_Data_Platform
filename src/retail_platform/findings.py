@@ -103,15 +103,20 @@ Q2_MONTH_ONE_RETENTION = f"""
     FROM month_one
 """
 
-# 旺季首購的 cohort：第 3 個月與第 12 個月（隔年旺季）的留存。只取第 12 個月已完整的 cohort
-Q2_PEAK_COHORTS = f"""
-    WITH mature AS (
+# 觀察期滿 12 個月且排除起始月（2009-12 混著老客）的 cohort，Q2 兩段查詢共用
+MATURE_COHORTS_CTE = """
+    mature AS (
         SELECT cohort_month
         FROM marts.mart_cohort_retention
         WHERE months_since_first = 12
           AND is_complete_month
           AND cohort_month > (SELECT min(cohort_month) FROM marts.mart_cohort_retention)
-    ),
+    )
+""".strip()
+
+# 旺季首購的 cohort：第 3 個月與第 12 個月（隔年旺季）的留存。只取第 12 個月已完整的 cohort
+Q2_PEAK_COHORTS = f"""
+    WITH {MATURE_COHORTS_CTE},
     peak_cohorts AS (
         SELECT r.*
         FROM marts.mart_cohort_retention AS r
@@ -133,14 +138,8 @@ Q2_PEAK_COHORTS = f"""
 
 # 回購率只看觀察期滿 12 個月的 cohort：越晚首購，觀察期越短，回購率天生偏低
 # （mart_repeat_purchase 計算的是整個資料期間是否回購，不限首購後一年內）
-Q2_REPEAT_PURCHASE = """
-    WITH mature AS (
-        SELECT cohort_month
-        FROM marts.mart_cohort_retention
-        WHERE months_since_first = 12
-          AND is_complete_month
-          AND cohort_month > (SELECT min(cohort_month) FROM marts.mart_cohort_retention)
-    )
+Q2_REPEAT_PURCHASE = f"""
+    WITH {MATURE_COHORTS_CTE}
     SELECT
         count(*) AS mature_cohort_count,
         sum(repeat_customers)::numeric / nullif(sum(new_customers), 0)
@@ -176,14 +175,19 @@ Q3_PRODUCT_ABC = """
 # --- 第 4 題：取消與退貨（mart_kpi_overall、fact_cancellations、mart_cancellation_analysis、
 #     mart_country、mart_product_abc） ---
 # 「整張作廢的大單」：取消金額最大的兩張取消發票，都是下單當天整張取消（ADR 0004）
-Q4_CANCELLATION_OVERVIEW = """
-    WITH big_invoices AS (
+# Q4 總覽與商品取消率共用；dashboard/verify.sql（3-6）為獨立 psql 核對腳本，不與 Python 耦合
+BIG_INVOICES_CTE = """
+    big_invoices AS (
         SELECT invoice_no, sum(cancelled_amount) AS amount
         FROM marts.fact_cancellations
         GROUP BY invoice_no
         ORDER BY amount DESC, invoice_no
         LIMIT 2
     )
+""".strip()
+
+Q4_CANCELLATION_OVERVIEW = f"""
+    WITH {BIG_INVOICES_CTE}
     SELECT
         o.cancelled_revenue / nullif(o.gross_revenue, 0) AS overall_cancellation_rate,
         (SELECT sum(amount) FROM big_invoices) / nullif(o.cancelled_revenue, 0)
@@ -229,14 +233,8 @@ Q4_COUNTRY = """
 """
 
 # 商品：扣掉兩張整張作廢的大單後，營收至少 10,000 的商品裡取消率最高的
-Q4_PRODUCT = """
-    WITH big_invoices AS (
-        SELECT invoice_no
-        FROM marts.fact_cancellations
-        GROUP BY invoice_no
-        ORDER BY sum(cancelled_amount) DESC, invoice_no
-        LIMIT 2
-    ),
+Q4_PRODUCT = f"""
+    WITH {BIG_INVOICES_CTE},
     cancelled AS (
         SELECT stock_code, sum(cancelled_amount) AS amount
         FROM marts.mart_cancellation_analysis

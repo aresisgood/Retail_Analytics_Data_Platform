@@ -9,8 +9,8 @@ from __future__ import annotations
 import json
 
 import pytest
-from conftest import DBT_SCHEMAS, LOADER_SCHEMAS, sales_row
-from helpers import DEC_01, DEC_02, DEC_03, run_summaries, snapshot_marts
+from conftest import sales_row
+from helpers import DEC_01, DEC_02, DEC_03, reset_database, run_summaries, snapshot_marts
 
 from retail_platform import daily, pipeline
 from retail_platform.pipeline import PipelineError
@@ -43,20 +43,17 @@ def test_load_day_loads_only_that_days_file(warehouse, write_batch, landing):
     assert day_load["results"] == [
         {"source_file": "retail_2010-12-02.csv", "status": "LOADED", "row_count": 1}
     ]
+    assert type(day_load["results"][0]["status"]) is str
     # 要經過 Airflow 的 XCom 交給下一個 task：必須是 JSON 可以表示的內容
     assert json.loads(json.dumps(day_load)) == day_load
-
-
-def reset_database(conn) -> None:
-    for schema in DBT_SCHEMAS + LOADER_SCHEMAS:
-        conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
 
 
 def run_day_like_the_dag(landing, day) -> None:
     """照 DAG 的 task 順序呼叫；沒有批次檔的日子，DAG 會跳過後面的 task。"""
     if daily.find_batch_file(landing, day) is None:
         return
-    day_load = daily.load_day(landing, day)
+    # 模擬 Airflow XCom JSON 序列化／反序列化，確保下游不依賴記憶體內物件型別
+    day_load = json.loads(json.dumps(daily.load_day(landing, day)))
     daily.build_day(day_load)
     daily.record_day(day_load)
 

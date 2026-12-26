@@ -25,14 +25,14 @@ import psycopg
 from psycopg.rows import dict_row
 
 from retail_platform.pipeline import PROJECT_ROOT, use_dev_connection_defaults
-from retail_platform.run_summary import REJECT_REASONS, REJECTED_REASON_COLUMNS
+from retail_platform.run_summary import REJECT_REASONS, REJECTED_REASON_COLUMNS, RunStatus
 
 DEFAULT_OUTPUT = PROJECT_ROOT / "docs" / "run-summary.md"
 
 LATEST_SUCCESS_SQL = """
     SELECT *
     FROM audit.pipeline_run_summary
-    WHERE status = 'SUCCESS'
+    WHERE status = %s
     ORDER BY run_id DESC
     LIMIT 1
 """
@@ -81,14 +81,14 @@ def render_markdown() -> str:
     """查詢資料庫，回傳最新 Run Summary 與 headline KPI 的 Markdown。"""
     with psycopg.connect("") as conn:
         cur = conn.cursor(row_factory=dict_row)
-        summary = cur.execute(LATEST_SUCCESS_SQL).fetchone()
+        summary = cur.execute(LATEST_SUCCESS_SQL, (RunStatus.SUCCESS,)).fetchone()
         if summary is None:
             raise ReportError("audit.pipeline_run_summary 沒有成功的 Pipeline Run，先執行 pipeline")
         latest = cur.execute(LATEST_RUN_SQL).fetchone()
         kpis = HeadlineKpis(**cur.execute(HEADLINE_KPI_SQL).fetchone())
 
     lines = [HEADER, ""]
-    if latest["status"] != "SUCCESS":
+    if latest["status"] != RunStatus.SUCCESS:
         lines += _failed_run_warning(latest) + [""]
     lines += _summary_section(summary) + [""] + _kpi_section(kpis)
     return "\n".join(lines) + "\n"

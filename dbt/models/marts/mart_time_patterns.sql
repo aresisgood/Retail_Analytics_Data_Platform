@@ -18,7 +18,6 @@
 
 {%- set month_names = ['January', 'February', 'March', 'April', 'May', 'June', 'July',
                        'August', 'September', 'October', 'November', 'December'] %}
-{%- set day_names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] %}
 
 {#- 每種切法：值的範圍，以及它在 dim_date 上對應的欄位（HOUR 不在 dim_date 上，每天都有 24 小時） -#}
 {%- set patterns = [
@@ -47,11 +46,10 @@ sales as (
 
 ),
 
--- 0–99 的數字，用來產生每種切法的完整值清單（dbt 內建 macro，跨資料庫）
+-- 0–99 的數字，用來產生每種切法的完整值清單（macros/time_pattern_utils.sql，跨資料庫）
 numbers as (
 
-    select cast(generated_number - 1 as integer) as n
-    from ({{ dbt.generate_series(100) }}) as series
+    {{ number_series(100) }}
 
 ),
 
@@ -138,14 +136,9 @@ select
                 when {{ loop.index }} then '{{ name }}'
                 {%- endfor %}
             end
-        when 'DAY_OF_WEEK' then
-            case period_value
-                {%- for name in day_names %}
-                when {{ loop.index }} then '{{ name }}'
-                {%- endfor %}
-            end
+        when 'DAY_OF_WEEK' then {{ iso_day_name('period_value') }}
         when 'ISO_WEEK' then 'W' || lpad(cast(period_value as {{ dbt.type_string() }}), 2, '0')
-        when 'HOUR' then lpad(cast(period_value as {{ dbt.type_string() }}), 2, '0') || ':00'
+        when 'HOUR' then {{ hour_label('period_value') }}
     end as period_label,
     calendar_days,
     trading_days,

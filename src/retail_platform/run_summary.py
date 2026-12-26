@@ -21,12 +21,20 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
+from enum import StrEnum
 
 import psycopg
 
-from retail_platform.loader import FileResult
+from retail_platform.loader import FileResult, LoadStatus
 
 RUN_SUMMARY_TABLE = "audit.pipeline_run_summary"
+
+
+class RunStatus(StrEnum):
+    """Pipeline Run 的執行結果狀態（寫入 audit.pipeline_run_summary.status）。"""
+
+    SUCCESS = "SUCCESS"
+    FAILED = "FAILED"
 
 # dbt 的拒絕原因碼，依 spec 的判斷順序排列（int_transactions_routed）。
 # Python 這一側只在這裡定義一次：下面的欄位清單、audit 表的 DDL、report 的表格都從它衍生。
@@ -61,17 +69,16 @@ METRIC_COLUMNS = (
 def record(started_at: datetime, results: list[FileResult], failure: str | None = None) -> None:
     """寫入本次 Pipeline Run 的 Run Summary。failure 不是 None 表示這次執行失敗。"""
     files = {
-        status: sum(1 for result in results if result.status == status)
-        for status in ("LOADED", "FAILED", "SKIPPED")
+        status: sum(1 for result in results if result.status == status) for status in LoadStatus
     }
     run_columns = {
         "started_at": started_at,
         "finished_at": datetime.now(UTC),
-        "status": "SUCCESS" if failure is None else "FAILED",
+        "status": RunStatus.SUCCESS if failure is None else RunStatus.FAILED,
         "message": failure,
-        "files_loaded": files["LOADED"],
-        "files_failed": files["FAILED"],
-        "files_skipped": files["SKIPPED"],
+        "files_loaded": files[LoadStatus.LOADED],
+        "files_failed": files[LoadStatus.FAILED],
+        "files_skipped": files[LoadStatus.SKIPPED],
     }
     names = ", ".join(run_columns)
     placeholders = ", ".join(["%s"] * len(run_columns))

@@ -1,4 +1,4 @@
-"""測試共用的小工具：常用日期、marts 快照、Run Summary 查詢。
+"""測試共用的小工具：常用日期、資料庫重置、marts 快照、Run Summary 查詢。
 
 fixture（資料庫連線、write_batch、sales_row）在 conftest.py；這裡只放「普通函式與常數」，
 各測試檔用 `from helpers import ...` 匯入，不再各自複製一份。
@@ -14,10 +14,29 @@ import psycopg
 
 CI_LANDING = Path(__file__).parent / "fixtures" / "ci_landing"
 
+LOADER_SCHEMAS = ("raw", "audit")
+# dbt 每一層一個 schema；刪除不存在的 schema 不會出錯
+DBT_SCHEMAS = ("analytics", "staging", "intermediate", "marts")
+
 # fixture 批次檔最常用的日期（2010-12-01 是週三，資料集的第一個完整月份）
 DEC_01 = date(2010, 12, 1)
 DEC_02 = date(2010, 12, 2)
 DEC_03 = date(2010, 12, 3)
+
+
+def _drop_schemas(conn: psycopg.Connection, schemas: Sequence[str]) -> None:
+    for schema in schemas:
+        conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
+
+
+def reset_loader_schemas(conn: psycopg.Connection) -> None:
+    """把資料庫還原成「Loader 從來沒跑過」的狀態（只刪除 raw / audit）。"""
+    _drop_schemas(conn, LOADER_SCHEMAS)
+
+
+def reset_database(conn: psycopg.Connection) -> None:
+    """清空測試資料庫裡所有 dbt 與 Loader schema，還原成完全空的狀態。"""
+    _drop_schemas(conn, DBT_SCHEMAS + LOADER_SCHEMAS)
 
 
 def snapshot_marts(

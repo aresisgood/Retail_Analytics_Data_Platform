@@ -23,11 +23,19 @@ from pathlib import Path
 from typing import TypedDict
 
 from retail_platform import pipeline, run_summary
-from retail_platform.loader import FileResult, find_batch_files, load, status
+from retail_platform.loader import FileResult, LoadStatus, find_batch_files, load, status
 
 
 class DailyRunError(RuntimeError):
     """這一天的批次檔沒有載入成功（訊息就是失敗原因，會寫進 Run Summary 與 task log）。"""
+
+
+class FileResultDict(TypedDict):
+    """FileResult 經 Airflow XCom 傳遞的 JSON 結構（全為 JSON 基本型別）。"""
+
+    source_file: str
+    status: str  # LoadStatus 的字串值（"LOADED"、"SKIPPED"、"FAILED"）
+    row_count: int | None
 
 
 class DayLoad(TypedDict):
@@ -35,7 +43,7 @@ class DayLoad(TypedDict):
 
     batch_date: str  # ISO 日期，例如 "2010-12-01"
     started_at: str  # ISO 時間（UTC），這一天的 Pipeline Run 從 Loader 開始算
-    results: list[dict]  # FileResult 的欄位：source_file、status、row_count
+    results: list[FileResultDict]
 
 
 def find_batch_file(landing_dir: Path, day: date) -> Path | None:
@@ -61,7 +69,7 @@ def load_day(landing_dir: Path, day: date) -> DayLoad:
         results = load(landing_dir, date_range=(day, day))
         if not results:
             raise DailyRunError(f"Landing 區找不到 {day} 的批次檔")
-        failed = [result.source_file for result in results if result.status == "FAILED"]
+        failed = [result.source_file for result in results if result.status == LoadStatus.FAILED]
         if failed:
             raise DailyRunError(_load_log_reasons(failed))
     except Exception as error:
@@ -75,7 +83,7 @@ def _load_log_reasons(source_files: list[str]) -> str:
     """每個 FAILED 檔案在 Load Log 最新一筆的原因碼與訊息。"""
     latest = {entry.source_file: entry for entry in status() if entry.source_file in source_files}
     return "；".join(
-        f"{name} FAILED（{latest[name].reason_code}）：{latest[name].message}"
+        f"{name} {latest[name].status}（{latest[name].reason_code}）：{latest[name].message}"
         for name in source_files
     )
 
@@ -108,7 +116,11 @@ def _day_load(day: date, started_at: datetime, results: list[FileResult]) -> Day
         "batch_date": day.isoformat(),
         "started_at": started_at.isoformat(),
         "results": [
-            {"source_file": r.source_file, "status": r.status, "row_count": r.row_count}
+            {
+                "source_file": r.source_file,
+                "status": r.status.value,
+                "row_count": r.row_count,
+            }
             for r in results
         ],
     }
@@ -127,5 +139,12 @@ def _record_failure(day_load: DayLoad, message: str) -> None:
 def _parse(day_load: DayLoad) -> tuple[datetime, list[FileResult]]:
     return (
         datetime.fromisoformat(day_load["started_at"]),
-        [FileResult(**result) for result in day_load["results"]],
+        [
+            FileResult(
+                source_file=result["source_file"],
+                status=LoadStatus(result["status"]),
+                row_count=result["row_count"],
+            )
+            for result in day_load["results"]
+        ],
     )

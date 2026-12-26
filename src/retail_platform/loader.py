@@ -25,6 +25,8 @@ import hashlib
 import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from enum import StrEnum
+from functools import partial
 from pathlib import Path
 
 import psycopg
@@ -42,13 +44,42 @@ COPY_COLUMNS = [*SOURCE_HEADER, "_raw_row_id", "_source_file", "_row_number"]
 BATCH_FILE_PATTERN = re.compile(r"retail_(\d{4}-\d{2}-\d{2})\.csv")
 
 
+class LoadStatus(StrEnum):
+    """Loader 對每日批次檔的處理狀態（ADR 0003）。"""
+
+    LOADED = "LOADED"
+    SKIPPED = "SKIPPED"
+    FAILED = "FAILED"
+
+
+class LoadReasonCode(StrEnum):
+    """Loader 寫入 Load Log 的失敗原因碼（CONTEXT.md）。"""
+
+    SCHEMA_MISMATCH = "SCHEMA_MISMATCH"
+    LOAD_ERROR = "LOAD_ERROR"
+
+
 @dataclass(frozen=True)
 class FileResult:
     """load() 對單一檔案的處理結果。"""
 
     source_file: str
-    status: str  # "LOADED"、"SKIPPED" 或 "FAILED"
+    status: LoadStatus
     row_count: int | None
+
+
+@dataclass(frozen=True)
+class LoadLogRecord:
+    """準備寫入 audit.etl_load_log 的載入紀錄（不含資料庫產生的 load_id 與 finished_at）。"""
+
+    source_file: str
+    batch_date: date
+    checksum: str
+    started_at: datetime
+    status: LoadStatus
+    row_count: int | None = None
+    reason_code: LoadReasonCode | None = None
+    message: str | None = None
 
 
 @dataclass(frozen=True)
@@ -60,11 +91,16 @@ class LoadLogEntry:
     batch_date: date
     checksum: str
     row_count: int | None
-    status: str
-    reason_code: str | None
+    status: LoadStatus
+    reason_code: LoadReasonCode | None
     message: str | None
     started_at: datetime
     finished_at: datetime | None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "status", LoadStatus(self.status))
+        if self.reason_code is not None:
+            object.__setattr__(self, "reason_code", LoadReasonCode(self.reason_code))
 
 
 # ---------------------------------------------------------------------------
@@ -93,7 +129,9 @@ def load(
 
             if latest_checksum == checksum:
                 # 已載入過、且檔案沒變動，就跳過
-                results.append(FileResult(source_file=path.name, status="SKIPPED", row_count=None))
+                results.append(
+                    FileResult(source_file=path.name, status=LoadStatus.SKIPPED, row_count=None)
+                )
                 continue
 
             results.append(load_file(conn, path, batch_date, checksum))
@@ -179,9 +217,9 @@ def latest_loaded_checksum(conn: psycopg.Connection, source_file: str) -> str | 
     """該檔名最新一筆 LOADED 的 checksum；從未載入過就回傳 None。"""
     row = conn.execute(
         "SELECT checksum FROM audit.etl_load_log"
-        " WHERE source_file = %s AND status = 'LOADED'"
+        " WHERE source_file = %s AND status = %s"
         " ORDER BY load_id DESC LIMIT 1",
-        (source_file,),
+        (source_file, LoadStatus.LOADED),
     ).fetchone()
 
     if row is None:
@@ -194,18 +232,7 @@ def raw_row_id(source_file: str, row_number: int) -> str:
     return f"{source_file}:{row_number}"
 
 
-def write_load_log(
-    conn: psycopg.Connection,
-    *,
-    source_file: str,
-    batch_date: date,
-    checksum: str,
-    row_count: int | None,
-    status: str,
-    reason_code: str | None,
-    message: str | None,
-    started_at: datetime,
-) -> None:
+def write_load_log(conn: psycopg.Connection, record: LoadLogRecord) -> None:
     """新增一筆 Load Log。finished_at 就是寫入當下的時間，與 started_at 用同一個時鐘。"""
     conn.execute(
         "INSERT INTO audit.etl_load_log"
@@ -213,14 +240,14 @@ def write_load_log(
         " reason_code, message, started_at, finished_at)"
         " VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)",
         (
-            source_file,
-            batch_date,
-            checksum,
-            row_count,
-            status,
-            reason_code,
-            message,
-            started_at,
+            record.source_file,
+            record.batch_date,
+            record.checksum,
+            record.row_count,
+            record.status,
+            record.reason_code,
+            record.message,
+            record.started_at,
             datetime.now(UTC),
         ),
     )
@@ -233,6 +260,13 @@ def load_file(conn: psycopg.Connection, path: Path, batch_date: date, checksum: 
     source_file = path.name
     columns = ", ".join(f'"{col}"' for col in COPY_COLUMNS)
     row_count = 0
+    make_record = partial(
+        LoadLogRecord,
+        source_file=source_file,
+        batch_date=batch_date,
+        checksum=checksum,
+        started_at=started_at,
+    )
 
     with path.open(newline="", encoding="utf-8") as f:
         reader = csv.reader(f)
@@ -242,16 +276,13 @@ def load_file(conn: psycopg.Connection, path: Path, batch_date: date, checksum: 
             if header != SOURCE_HEADER:
                 write_load_log(
                     conn,
-                    source_file=source_file,
-                    batch_date=batch_date,
-                    checksum=checksum,
-                    row_count=None,
-                    status="FAILED",
-                    reason_code="SCHEMA_MISMATCH",
-                    message=f"表頭不符: 預期 {SOURCE_HEADER}，實際 {header}",
-                    started_at=started_at,
+                    make_record(
+                        status=LoadStatus.FAILED,
+                        reason_code=LoadReasonCode.SCHEMA_MISMATCH,
+                        message=f"表頭不符: 預期 {SOURCE_HEADER}，實際 {header}",
+                    ),
                 )
-                return FileResult(source_file=source_file, status="FAILED", row_count=None)
+                return FileResult(source_file=source_file, status=LoadStatus.FAILED, row_count=None)
 
             with conn.transaction():
                 conn.execute(
@@ -266,28 +297,18 @@ def load_file(conn: psycopg.Connection, path: Path, batch_date: date, checksum: 
 
                 write_load_log(
                     conn,
-                    source_file=source_file,
-                    batch_date=batch_date,
-                    checksum=checksum,
-                    row_count=row_count,
-                    status="LOADED",
-                    reason_code=None,
-                    message=None,
-                    started_at=started_at,
+                    make_record(status=LoadStatus.LOADED, row_count=row_count),
                 )
 
         except Exception as exc:
             write_load_log(
                 conn,
-                source_file=source_file,
-                batch_date=batch_date,
-                checksum=checksum,
-                row_count=None,
-                status="FAILED",
-                reason_code="LOAD_ERROR",
-                message=str(exc),
-                started_at=started_at,
+                make_record(
+                    status=LoadStatus.FAILED,
+                    reason_code=LoadReasonCode.LOAD_ERROR,
+                    message=str(exc),
+                ),
             )
-            return FileResult(source_file=source_file, status="FAILED", row_count=None)
+            return FileResult(source_file=source_file, status=LoadStatus.FAILED, row_count=None)
 
-    return FileResult(source_file=source_file, status="LOADED", row_count=row_count)
+    return FileResult(source_file=source_file, status=LoadStatus.LOADED, row_count=row_count)

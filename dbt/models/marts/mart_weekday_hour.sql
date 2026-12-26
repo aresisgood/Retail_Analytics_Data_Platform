@@ -9,19 +9,16 @@
 -- 訂單歸在發票第一列的時間（macros/sales_by_day_hour.sql），所以 168 格的訂單數相加 = Orders KPI。
 -- 只看銷售（Gross Revenue，含訪客交易），與 mart_time_patterns 相同。
 
-{%- set day_names = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'] %}
-
 with sales as (
 
     {{ sales_by_day_hour() }}
 
 ),
 
--- 0–99 的數字，用來產生完整的 7 × 24 格（dbt 內建 macro，跨資料庫）
+-- 0–99 的數字，用來產生完整的 7 × 24 格（macros/time_pattern_utils.sql，跨資料庫）
 numbers as (
 
-    select cast(generated_number - 1 as integer) as n
-    from ({{ dbt.generate_series(100) }}) as series
+    {{ number_series(100) }}
 
 ),
 
@@ -69,13 +66,9 @@ filled as (
 
 select
     day_of_week,
-    case day_of_week
-        {%- for name in day_names %}
-        when {{ loop.index }} then '{{ name }}'
-        {%- endfor %}
-    end as day_name,
+    {{ iso_day_name('day_of_week') }} as day_name,
     transaction_hour,
-    lpad(cast(transaction_hour as {{ dbt.type_string() }}), 2, '0') || ':00' as hour_label,
+    {{ hour_label('transaction_hour') }} as hour_label,
     gross_revenue,
     orders,
     units_sold,

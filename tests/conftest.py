@@ -19,14 +19,12 @@ from pathlib import Path
 
 import psycopg
 import pytest
+from helpers import reset_database
 
 from retail_platform.source_schema import SOURCE_HEADER
 
 # 可用 RETAIL_TEST_DB 換名字：多個 worktree 同時跑測試時，各自用自己的測試資料庫，互不覆蓋
 TEST_DB = os.environ.get("RETAIL_TEST_DB", "retail_test")
-LOADER_SCHEMAS = ("raw", "audit")
-# dbt 每一層一個 schema；intermediate 從 Ticket 04 才會出現，刪除不存在的 schema 不會出錯
-DBT_SCHEMAS = ("analytics", "staging", "intermediate", "marts")
 
 
 def _settings() -> dict[str, str]:
@@ -77,19 +75,8 @@ def warehouse(warehouse_dsn: str, monkeypatch: pytest.MonkeyPatch) -> Iterator[p
         monkeypatch.setenv(key, value)
 
     with psycopg.connect(warehouse_dsn, autocommit=True) as conn:
-        _drop_schemas(conn, DBT_SCHEMAS)
-        reset_loader_schemas(conn)
+        reset_database(conn)
         yield conn
-
-
-def reset_loader_schemas(conn: psycopg.Connection) -> None:
-    """把資料庫還原成「Loader 從來沒跑過」的狀態。"""
-    _drop_schemas(conn, LOADER_SCHEMAS)
-
-
-def _drop_schemas(conn: psycopg.Connection, schemas: tuple[str, ...]) -> None:
-    for schema in schemas:
-        conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
 
 
 @pytest.fixture

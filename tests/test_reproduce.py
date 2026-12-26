@@ -11,7 +11,7 @@ from datetime import datetime
 from pathlib import Path
 
 import pytest
-from conftest import DBT_SCHEMAS, LOADER_SCHEMAS
+from helpers import reset_database
 from test_source_simulator import S1, S2, make_xlsx, row
 
 from retail_platform import reproduce
@@ -37,11 +37,6 @@ def write_dataset(data_dir: Path) -> None:
 def summary_tables(output: str) -> list[str]:
     """Run Summary 裡的表格列（不含 run_id 與完成時間那一行，那兩個每次都不同）。"""
     return [line for line in output.splitlines() if line.startswith("|")]
-
-
-def empty_database(conn) -> None:
-    for schema in DBT_SCHEMAS + LOADER_SCHEMAS:
-        conn.execute(f"DROP SCHEMA IF EXISTS {schema} CASCADE")
 
 
 @pytest.mark.usefixtures("warehouse")
@@ -72,7 +67,7 @@ def test_rerun_from_empty_database_prints_identical_numbers(tmp_path, capsys, wa
 
     reproduce.main(["--data-dir", str(data_dir)])
     first = summary_tables(capsys.readouterr().out)
-    empty_database(warehouse)
+    reset_database(warehouse)
     reproduce.main(["--data-dir", str(data_dir)])
     second = summary_tables(capsys.readouterr().out)
 

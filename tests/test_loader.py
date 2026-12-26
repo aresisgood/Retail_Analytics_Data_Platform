@@ -10,10 +10,10 @@ import hashlib
 from datetime import date
 
 import pytest
-from conftest import reset_loader_schemas, sales_row
-from helpers import DEC_01, DEC_02, DEC_03
+from conftest import sales_row
+from helpers import DEC_01, DEC_02, DEC_03, reset_loader_schemas
 
-from retail_platform.loader import load, status
+from retail_platform.loader import LoadReasonCode, LoadStatus, load, status
 from retail_platform.source_schema import SOURCE_HEADER
 
 SOURCE_COLUMNS = ", ".join(f'"{c}"' for c in SOURCE_HEADER)
@@ -117,6 +117,7 @@ def test_load_log_has_one_entry_per_loaded_file(warehouse, write_batch, landing)
     assert entry.batch_date == DEC_01
     assert entry.checksum == hashlib.sha256(path.read_bytes()).hexdigest()
     assert entry.row_count == 3
+    assert entry.status is LoadStatus.LOADED
     assert entry.status == "LOADED"
     assert entry.reason_code is None
     assert entry.started_at <= entry.finished_at
@@ -242,6 +243,8 @@ def test_file_with_unexpected_header_is_not_loaded(warehouse, write_batch, landi
     assert (result.status, result.row_count) == ("FAILED", None)
     assert raw_rows(warehouse) == []
     [entry] = status()
+    assert entry.status is LoadStatus.FAILED
+    assert entry.reason_code is LoadReasonCode.SCHEMA_MISMATCH
     assert (entry.status, entry.reason_code, entry.row_count) == ("FAILED", "SCHEMA_MISMATCH", None)
     assert entry.message  # 要寫出哪裡不符，方便 Operator 排查
 
