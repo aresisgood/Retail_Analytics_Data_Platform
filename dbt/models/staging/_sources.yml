@@ -3,7 +3,7 @@ version: 2
 sources:
   - name: raw
     description: Loader 寫入的原始資料，全部為文字，原封不動（ADR 0001）。
-    schema: raw
+    schema: "{{ env_var('BQ_RAW_DATASET', target.schema ~ '_raw') if target.type == 'bigquery' else 'raw' }}"
     tables:
       - name: retail_transactions
         description: 每日批次檔的原始列，一列對應批次檔的一列。

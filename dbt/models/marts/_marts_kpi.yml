@@ -195,9 +195,10 @@ models:
       （各值的營業天數不同，例如 2011-12 只有 9 天）。
       只看銷售（Gross Revenue，含訪客交易），因為問題是「客人什麼時候買」；取消另有分析 mart。
     data_tests:
-      # 粒度：每種切法的每個值只有一列
-      - unique:
-          column_name: "pattern_type || ':' || period_value"
+      # 粒度：每種切法的每個值只有一列（標準 GROUP BY 複合唯一性，跨資料庫相容）
+      - unique_combination:
+          arguments:
+            combination_of_columns: [pattern_type, period_value]
     columns:
       - name: pattern_type
         data_tests:
@@ -250,9 +251,10 @@ models:
       訂單歸在發票第一列的時間（macros/sales_by_day_hour.sql，與 mart_time_patterns 相同），
       所以 168 格的訂單數加總 = Orders KPI。只看銷售（含訪客交易）。
     data_tests:
-      # 粒度：每個星期幾的每個小時只有一列
-      - unique:
-          column_name: "day_of_week || ':' || transaction_hour"
+      # 粒度：每個星期幾的每個小時只有一列（標準 GROUP BY 複合唯一性，跨資料庫相容）
+      - unique_combination:
+          arguments:
+            combination_of_columns: [day_of_week, transaction_hour]
     columns:
       - name: day_of_week
         description: ISO 星期，1 = 週一 … 7 = 週日

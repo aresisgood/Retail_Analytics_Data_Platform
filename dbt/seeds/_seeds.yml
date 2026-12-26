@@ -10,9 +10,9 @@ seeds:
       禮券不算商品營收，理由見 docs/adr/0007-gift-vouchers-not-revenue.md。
     config:
       column_types:
-        stock_code: text
-        category: text
-        description: text
+        stock_code: "{{ 'string' if target.type == 'bigquery' else 'text' }}"
+        category: "{{ 'string' if target.type == 'bigquery' else 'text' }}"
+        description: "{{ 'string' if target.type == 'bigquery' else 'text' }}"
     columns:
       - name: stock_code
         data_tests:
@@ -34,15 +34,15 @@ seeds:
       （tests/assert_rfm_rules_cover_every_score.sql 把關）。
     config:
       column_types:
-        priority: integer
-        segment: text
-        r_min: integer
-        r_max: integer
-        f_min: integer
-        f_max: integer
-        m_min: integer
-        m_max: integer
-        description: text
+        priority: "{{ 'int64' if target.type == 'bigquery' else 'integer' }}"
+        segment: "{{ 'string' if target.type == 'bigquery' else 'text' }}"
+        r_min: "{{ 'int64' if target.type == 'bigquery' else 'integer' }}"
+        r_max: "{{ 'int64' if target.type == 'bigquery' else 'integer' }}"
+        f_min: "{{ 'int64' if target.type == 'bigquery' else 'integer' }}"
+        f_max: "{{ 'int64' if target.type == 'bigquery' else 'integer' }}"
+        m_min: "{{ 'int64' if target.type == 'bigquery' else 'integer' }}"
+        m_max: "{{ 'int64' if target.type == 'bigquery' else 'integer' }}"
+        description: "{{ 'string' if target.type == 'bigquery' else 'text' }}"
     columns:
       - name: priority
         data_tests:

@@ -23,10 +23,10 @@
 {{ config(
     materialized='incremental',
     unique_key='raw_row_id',
-    incremental_strategy='delete+insert',
+    incremental_strategy=fact_incremental_strategy(),
     on_schema_change='fail',
     pre_hook="{{ delete_fact_rows_without_source(ref('int_cancellations_matched')) }}",
-    indexes=[{'columns': ['raw_row_id'], 'unique': True}]
+    indexes=fact_unique_indexes()
 ) }}
 
 with matched as (

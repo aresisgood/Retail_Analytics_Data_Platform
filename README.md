@@ -65,7 +65,7 @@ flowchart LR
 | 語言與套件管理 | Python 3.12、`uv` | 以 `uv.lock` 鎖定本機、Docker、CI 與 Airflow 外部環境的相同依賴版本 |
 | Extract & Load | `psycopg`（`COPY`）、SHA-256 | 表頭 Schema 驗證、交易級原子重載、append-only 載入紀錄（Load Log） |
 | 資料倉儲（MVP → Phase 2） | PostgreSQL 16（Docker）→ BigQuery | MVP 零雲端門檻一鍵重現；第二階段以同一套 dbt 模型部署 BigQuery（[ADR 0002](docs/adr/0002-postgres-first-bigquery-later.md)） |
-| 轉換、建模與品質驗證 | dbt Core（`dbt-postgres`） | Staging、Intermediate、Incremental Fact、Seeds、Macros、Data Tests、Unit Tests、dbt docs |
+| 轉換、建模與品質驗證 | dbt Core（`dbt-postgres`；選用 `dbt-bigquery`） | Staging、Intermediate、Incremental Fact、Seeds、Macros、Data Tests、Unit Tests、dbt docs；跨資料庫 macro 支援 BigQuery target |
 | 排程與編排（選用） | Apache Airflow 3.4（`LocalExecutor`） | 獨立 `airflow-metadata` DB、`@task.external_python` 依賴隔離、自動 retry 與 catchup（[ADR 0005](docs/adr/0005-airflow-orchestration.md)） |
 | 商業智慧（BI） | Power BI Desktop（PBIP/PBIR + `.pbix`） | 三頁主管儀表板，直讀 marts、零 DAX 商業邏輯；PBIP 版控搭配 `.pbix` 離線交付 |
 | 容器化與 CI | Docker Compose、GitHub Actions、`ruff`、`pytest` | 分層 Compose profile（`pipeline`、`airflow`）；每次 push/PR 跑 lint、pytest 與合成 fixture 完整 `dbt build` |
@@ -460,6 +460,17 @@ uv run python -m retail_platform.findings           # 重新產生 docs/key-find
 
 fact 的欄位改變後，既有的資料庫須先跑一次 `uv run python -m retail_platform.pipeline --full-refresh`（`on_schema_change='fail'` 會擋下結構不符的增量更新，詳見 [ADR 0003](docs/adr/0003-daily-batch-incremental-load.md)）；`docker compose down -v` 後從空資料庫開始則不需要。
 
+### BigQuery Target（Phase 2，選用）
+
+同一套 dbt 模型支援以 `--target bigquery` 部署至 BigQuery（預設仍為本機 PostgreSQL `dev`，不需任何 GCP 憑證即可跑本機 Docker 與 CI）。完整安裝、raw 建表、BigQuery Sandbox DML 限制說明與驗證步驟見 **[docs/bigquery.md](docs/bigquery.md)**：
+
+```bash
+uv sync --locked --group bigquery
+gcloud auth application-default login
+# 設定 GCP_PROJECT（選填 BQ_DATASET、BQ_LOCATION、BQ_RAW_DATASET）後：
+uv run --group bigquery dbt build --target bigquery --project-dir dbt --profiles-dir dbt
+```
+
 ---
 
 ## Test（測試策略與 CI）
@@ -514,16 +525,17 @@ uv run python -m retail_platform.pipeline --landing tests/fixtures/ci_landing
 │   └── screenshots/                 # 三頁官方截圖（01–03）與互動展示 demo.gif
 ├── dbt/
 │   ├── dbt_project.yml              # 分層 schema、materialization 與 dbt 變數
-│   ├── profiles.yml                 # 讀取 libpq 標準環境變數（PG*）
-│   ├── macros/                      # 跨資料庫維度鍵、KPI 算式、RFM 五分位、孤兒列刪除等 8 個 macros
+│   ├── profiles.yml                 # dev（PostgreSQL，預設，讀 PG*）與 bigquery（OAuth，讀 GCP_PROJECT / BQ_*）
+│   ├── macros/                      # 跨資料庫維度鍵、安全轉型、日期工具、布林聚合、統計更新、KPI 算式、RFM 五分位、孤兒列刪除等 macros
 │   ├── seeds/                       # non_merchandise_stock_codes.csv、rfm_segment_rules.csv
 │   ├── models/
 │   │   ├── staging/                 # stg_retail_transactions（view）
 │   │   ├── intermediate/            # int_transactions_routed、int_cancellations_matched（table）
 │   │   └── marts/                   # 5 張 Star Schema + 3 張品質稽核 + 10 張分析 marts（共 21 模型）
-│   └── tests/                       # 7 個跨表不變式 singular SQL tests
+│   └── tests/                       # 7 個跨表不變式 singular SQL tests 與 generic numeric_range test
 ├── docs/
 │   ├── adr/                         # 架構決策紀錄（ADR 0001–0007）
+│   ├── bigquery.md                  # Phase 2 BigQuery Target 設定、來源表準備與驗證指南
 │   ├── spec.md                      # 完整規格書與 User Stories（1–54）
 │   ├── source-profile.md            # 來源資料集實測紀錄（設計參考用）
 │   ├── run-summary.md               # 自動產出的 Run Summary 與 Headline KPIs
@@ -551,6 +563,6 @@ uv run python -m retail_platform.pipeline --landing tests/fixtures/ci_landing
 | [ADR 0006](docs/adr/0006-guest-transactions-kept.md) | Accepted | 訪客交易保留於營收與商品分析，但排除於所有客戶層級分析 |
 | [ADR 0007](docs/adr/0007-gift-vouchers-not-revenue.md) | Accepted | 禮券（Gift Voucher）屬預收款、不算商品營收，列為非商品拒絕 |
 
-### Phase 2 規劃
+### Phase 2 狀態（BigQuery Target）
 
-第二階段將補齊跨資料庫 macro 封裝並於 `dbt/profiles.yml` 新增 BigQuery target（可使用 BigQuery Sandbox），讓同一套 dbt 模型同時在 PostgreSQL 與 BigQuery 完成建置與測試（見 [ADR 0002](docs/adr/0002-postgres-first-bigquery-later.md)）。
+已完成跨資料庫 macro 封裝（`cast_or_null`、`bool_and`、`date_utils`、`analyze_relation`、`generate_schema_name`）、選用 `bigquery` 依賴群組與 `dbt/profiles.yml` 的 `bigquery` target，並通過全專案離線 BigQuery 編譯與設定測試；完整設定步驟、BigQuery Sandbox DML 注意事項與驗證紀錄請見 [docs/bigquery.md](docs/bigquery.md)（[ADR 0002](docs/adr/0002-postgres-first-bigquery-later.md)）。

@@ -174,14 +174,16 @@ unit_tests:
           # 只有取消、沒有銷售的商品不在 ABC 裡
           - {product_key: "k6", stock_code: "10006"}
     expect:
-      # 占比是 numeric 除法的完整精度（Postgres 給 20 位小數），unit test 以文字比對，
-      # 所以要寫滿。不四捨五入是刻意的：四捨五入後 0.80004 會顯示成 0.8000，卻被分到 B
+      # cumulative_gross_revenue_share 刻意不四捨五入（避免 0.80004 顯示 0.8000 卻分到 B），
+      # 但各資料庫 numeric 除法預設小數位數不同（Postgres 20 位、BigQuery 9 位），
+      # dbt unit test 以文字比對會因補零長度不同失敗；此處以精確門檻（0.80、0.95）上的
+      # abc_class 與名次驗證累積占比規則，數值精度另由 tests/test_product_marts.py 以 Decimal 驗證。
       rows:
-        - {stock_code: "10001", gross_revenue: 500, gross_revenue_rank: 1, cumulative_gross_revenue_share: "0.50000000000000000000", abc_class: "A"}
-        - {stock_code: "10002", gross_revenue: 300, gross_revenue_rank: 2, cumulative_gross_revenue_share: "0.80000000000000000000", abc_class: "A"}
-        - {stock_code: "10003", gross_revenue: 100, gross_revenue_rank: 3, cumulative_gross_revenue_share: "0.90000000000000000000", abc_class: "B"}
-        - {stock_code: "10004", gross_revenue: 50, gross_revenue_rank: 4, cumulative_gross_revenue_share: "0.95000000000000000000", abc_class: "B"}
-        - {stock_code: "10005", gross_revenue: 50, gross_revenue_rank: 5, cumulative_gross_revenue_share: "1.00000000000000000000", abc_class: "C"}
+        - {stock_code: "10001", gross_revenue: 500, gross_revenue_rank: 1, abc_class: "A"}
+        - {stock_code: "10002", gross_revenue: 300, gross_revenue_rank: 2, abc_class: "A"}
+        - {stock_code: "10003", gross_revenue: 100, gross_revenue_rank: 3, abc_class: "B"}
+        - {stock_code: "10004", gross_revenue: 50, gross_revenue_rank: 4, abc_class: "B"}
+        - {stock_code: "10005", gross_revenue: 50, gross_revenue_rank: 5, abc_class: "C"}
 
   - name: abc_class_thresholds_follow_dbt_vars
     description: >

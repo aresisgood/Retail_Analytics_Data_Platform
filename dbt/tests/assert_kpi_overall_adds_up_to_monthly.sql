@@ -47,6 +47,8 @@ where
 union all
 
 -- 一列都沒有也算失敗（上面的 cross join 在 overall 為空時不會回傳任何列）
+-- 加上虛擬 FROM 子句，符合 BigQuery GoogleSQL 規定（不允許無 FROM 的 WHERE）
 select
     0, null, null, null, null, null, null
+from (select 1 as _dummy) as _check
 where not exists (select 1 from {{ ref('mart_kpi_overall') }})

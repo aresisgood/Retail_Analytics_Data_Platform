@@ -2,6 +2,8 @@
 # pipeline.run() fills in the dev defaults, so the Loader and dbt can never point at
 # different databases; a missing variable fails loudly instead of silently using retail_dw.
 # Tests point PGDATABASE at retail_test via conftest.
+# Phase 2 BigQuery target (ADR 0002): uses gcloud ADC (oauth) and GCP_PROJECT / BQ_* env vars;
+# dbt only renders the selected target, so local Postgres dev/CI needs zero GCP credentials.
 # Keep this file ASCII-only (dbt reads it with the system code page on Windows).
 retail_platform:
   target: dev
@@ -15,3 +17,12 @@ retail_platform:
       dbname: "{{ env_var('PGDATABASE') }}"
       schema: analytics
       threads: 4
+    bigquery:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT') }}"
+      dataset: "{{ env_var('BQ_DATASET', 'retail_analytics') }}"
+      location: "{{ env_var('BQ_LOCATION', 'US') }}"
+      threads: 4
+      job_execution_timeout_seconds: 300
+      priority: interactive

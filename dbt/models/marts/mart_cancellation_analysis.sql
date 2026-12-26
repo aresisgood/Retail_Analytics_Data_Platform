@@ -48,7 +48,7 @@ products as (
 warmup as (
 
     select
-        {{ dbt.dateadd('month', var('cancellation_warmup_months'), 'min(full_date)') }}
+        cast({{ dbt.dateadd('month', var('cancellation_warmup_months'), 'min(full_date)') }} as date)
             as warmup_ends_before
     from dates
 
