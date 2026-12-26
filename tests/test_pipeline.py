@@ -8,10 +8,12 @@ from __future__ import annotations
 from datetime import date
 from decimal import Decimal
 
+import pytest
 from conftest import sales_row
-from helpers import DEC_01, DEC_02, DEC_03
+from helpers import DEC_01, DEC_02, DEC_03, run_summaries
 
-from retail_platform.pipeline import run
+from retail_platform import loader
+from retail_platform.pipeline import main, run
 
 
 def fact_sales(conn) -> list[tuple]:
@@ -350,3 +352,160 @@ def test_cancellations_are_matched_to_their_original_sales_line(warehouse, write
         ("C536901", "UNMATCHED", None, None),
         ("C536902", "UNMATCHED", None, None),
     ]
+
+
+# --- 日期區間 backfill（US 40） ---------------------------------------------
+
+
+def loader_schemas(conn) -> list[tuple]:
+    return conn.execute(
+        "SELECT schema_name FROM information_schema.schemata WHERE schema_name IN ('raw', 'audit')"
+    ).fetchall()
+
+
+def write_four_days(write_batch) -> None:
+    write_batch(DEC_01, [sales_row(invoice="536365", invoice_date="2010-12-01 09:00:00")])
+    write_batch(DEC_02, [sales_row(invoice="536600", invoice_date="2010-12-02 09:00:00")])
+    write_batch(DEC_03, [sales_row(invoice="536900", invoice_date="2010-12-03 09:00:00")])
+    write_batch(
+        date(2010, 12, 4), [sales_row(invoice="537100", invoice_date="2010-12-04 09:00:00")]
+    )
+
+
+def test_run_with_date_range_loads_only_files_in_range_and_records_run_summary(
+    warehouse, write_batch, landing
+):
+    write_four_days(write_batch)
+
+    results = run(landing, date_range=(DEC_02, DEC_03))
+
+    in_range = ["retail_2010-12-02.csv", "retail_2010-12-03.csv"]
+    assert [(r.source_file, r.status, r.row_count) for r in results] == [
+        ("retail_2010-12-02.csv", "LOADED", 1),
+        ("retail_2010-12-03.csv", "LOADED", 1),
+    ]
+    assert [invoice for invoice, *_ in fact_sales(warehouse)] == ["536600", "536900"]
+    assert [entry.source_file for entry in loader.status()] == in_range
+    assert run_summaries(
+        warehouse, ("status", "files_loaded", "files_failed", "files_skipped", "input_rows")
+    ) == [
+        {
+            "status": "SUCCESS",
+            "files_loaded": 2,
+            "files_failed": 0,
+            "files_skipped": 0,
+            "input_rows": 2,
+        }
+    ]
+
+
+def test_run_rejects_inverted_date_range(warehouse, write_batch, landing):
+    write_batch(DEC_01, [sales_row(invoice="536365")])
+
+    with pytest.raises(ValueError, match="2010-12-03"):
+        run(landing, date_range=(DEC_03, DEC_02))
+
+    # 參數驗證失敗不該碰資料庫，也不該寫入 Run Summary
+    assert loader_schemas(warehouse) == []
+
+
+def test_cli_start_and_end_backfills_inclusive_range(warehouse, write_batch, landing, capsys):
+    write_four_days(write_batch)
+
+    main(["--landing", str(landing), "--start", "2010-12-02", "--end", "2010-12-03"])
+
+    output = capsys.readouterr().out
+    assert "retail_2010-12-02.csv" in output
+    assert "retail_2010-12-03.csv" in output
+    assert "retail_2010-12-01.csv" not in output
+    assert "retail_2010-12-04.csv" not in output
+    assert [invoice for invoice, *_ in fact_sales(warehouse)] == ["536600", "536900"]
+    assert [entry.source_file for entry in loader.status()] == [
+        "retail_2010-12-02.csv",
+        "retail_2010-12-03.csv",
+    ]
+    assert run_summaries(
+        warehouse, ("status", "files_loaded", "files_failed", "files_skipped", "input_rows")
+    ) == [
+        {
+            "status": "SUCCESS",
+            "files_loaded": 2,
+            "files_failed": 0,
+            "files_skipped": 0,
+            "input_rows": 2,
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("extra_args", "expected_invoices", "expected_files"),
+    [
+        (
+            ["--start", "2010-12-02"],
+            ["536600", "536900"],
+            ["retail_2010-12-02.csv", "retail_2010-12-03.csv"],
+        ),
+        (
+            ["--end", "2010-12-02"],
+            ["536365", "536600"],
+            ["retail_2010-12-01.csv", "retail_2010-12-02.csv"],
+        ),
+        (
+            [],
+            ["536365", "536600", "536900"],
+            ["retail_2010-12-01.csv", "retail_2010-12-02.csv", "retail_2010-12-03.csv"],
+        ),
+    ],
+    ids=["start-only", "end-only", "no-bounds-default"],
+)
+def test_cli_single_bound_and_default_date_ranges(
+    warehouse, write_batch, landing, extra_args, expected_invoices, expected_files
+):
+    write_batch(DEC_01, [sales_row(invoice="536365", invoice_date="2010-12-01 09:00:00")])
+    write_batch(DEC_02, [sales_row(invoice="536600", invoice_date="2010-12-02 09:00:00")])
+    write_batch(DEC_03, [sales_row(invoice="536900", invoice_date="2010-12-03 09:00:00")])
+
+    main(["--landing", str(landing), *extra_args])
+
+    assert [invoice for invoice, *_ in fact_sales(warehouse)] == expected_invoices
+    assert [entry.source_file for entry in loader.status()] == expected_files
+    assert run_summaries(warehouse, ("status", "files_loaded", "input_rows")) == [
+        {
+            "status": "SUCCESS",
+            "files_loaded": len(expected_files),
+            "input_rows": len(expected_files),
+        }
+    ]
+
+
+@pytest.mark.parametrize(
+    ("flag", "value"),
+    [
+        ("--start", "2010/12/01"),
+        ("--start", "20101201"),
+        ("--start", "2010-13-01"),
+        ("--end", "not-a-date"),
+        ("--end", "2010-02-30"),
+    ],
+    ids=["slash", "compact", "invalid-month", "non-date", "invalid-day"],
+)
+def test_cli_rejects_invalid_date_format(warehouse, landing, capsys, flag, value):
+    with pytest.raises(SystemExit) as exc_info:
+        main(["--landing", str(landing), flag, value])
+
+    assert exc_info.value.code != 0
+    stderr = capsys.readouterr().err
+    assert "YYYY-MM-DD" in stderr
+    assert value in stderr
+    assert loader_schemas(warehouse) == []
+
+
+def test_cli_rejects_start_after_end(warehouse, landing, capsys):
+    with pytest.raises(SystemExit) as exc_info:
+        main(["--landing", str(landing), "--start", "2010-12-03", "--end", "2010-12-02"])
+
+    assert exc_info.value.code != 0
+    stderr = capsys.readouterr().err
+    assert "--start" in stderr
+    assert "--end" in stderr
+    assert loader_schemas(warehouse) == []
