@@ -15,12 +15,10 @@ tests/test_reason_codes.py 把關）：之後新增原因碼時，這個測試�
 
 from __future__ import annotations
 
-from pathlib import Path
+from helpers import CI_LANDING
 
 from retail_platform.pipeline import run
 from retail_platform.run_summary import REJECT_REASONS
-
-CI_LANDING = Path(__file__).parent / "fixtures" / "ci_landing"
 
 EXPECTED_REASON_CODES = set(REJECT_REASONS)
 

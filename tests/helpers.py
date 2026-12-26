@@ -8,8 +8,11 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date
+from pathlib import Path
 
 import psycopg
+
+CI_LANDING = Path(__file__).parent / "fixtures" / "ci_landing"
 
 # fixture 批次檔最常用的日期（2010-12-01 是週三，資料集的第一個完整月份）
 DEC_01 = date(2010, 12, 1)

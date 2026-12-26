@@ -48,10 +48,30 @@ models:
           來源空白時為 'Unknown'（macros/transaction_country.sql，與 fact_cancellations 共用）
         data_tests:
           - not_null
+      - name: quantity
+        description: 銷售數量，正整數
+        data_tests:
+          - not_null
+          - numeric_range:
+              arguments:
+                min_value: 0
+                inclusive_min: false
+      - name: unit_price
+        description: 商品單價，正數
+        data_tests:
+          - not_null
+          - numeric_range:
+              arguments:
+                min_value: 0
+                inclusive_min: false
       - name: sales_amount
         description: quantity × unit_price
         data_tests:
           - not_null
+          - numeric_range:
+              arguments:
+                min_value: 0
+                inclusive_min: false
       - name: is_guest
         description: 缺少 Customer ID 的訪客交易（ADR 0006）
         data_tests:
@@ -103,10 +123,26 @@ models:
         description: 取消數量，正數（來源為負數）
         data_tests:
           - not_null
+          - numeric_range:
+              arguments:
+                min_value: 0
+                inclusive_min: false
+      - name: unit_price
+        description: 商品單價，正數
+        data_tests:
+          - not_null
+          - numeric_range:
+              arguments:
+                min_value: 0
+                inclusive_min: false
       - name: cancelled_amount
         description: cancelled_quantity × unit_price，正數。Cancelled Revenue = SUM(cancelled_amount)
         data_tests:
           - not_null
+          - numeric_range:
+              arguments:
+                min_value: 0
+                inclusive_min: false
       - name: is_guest
         data_tests:
           - not_null
@@ -127,6 +163,12 @@ models:
                 field: raw_row_id
       - name: days_to_cancel
         description: 原訂單日到取消日的日曆天數，同日取消為 0；UNMATCHED 為 NULL
+        data_tests:
+          - numeric_range:
+              arguments:
+                min_value: 0
+              config:
+                where: "match_status = 'MATCHED'"
 
   - name: dim_customer
     description: >

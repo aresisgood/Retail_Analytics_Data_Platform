@@ -106,6 +106,10 @@ models:
         description: customers ÷ cohort_size，四捨五入到小數第 4 位
         data_tests:
           - not_null
+          - numeric_range:
+              arguments:
+                min_value: 0
+                max_value: 1
       - name: is_complete_month
         description: activity_month 是否完整；false 時留存偏低，不能解讀成流失
         data_tests:
@@ -133,6 +137,10 @@ models:
         description: repeat_customers ÷ new_customers，四捨五入到小數第 4 位
         data_tests:
           - not_null
+          - numeric_range:
+              arguments:
+                min_value: 0
+                max_value: 1
 
 unit_tests:
   # 名稱會成為暫存表名，Postgres 限制 63 個字元以內

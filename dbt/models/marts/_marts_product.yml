@@ -33,10 +33,22 @@ models:
           - not_null
       - name: gross_revenue_share
         description: 這個商品自己占全部 Gross Revenue 的比例（0–1）
+        data_tests:
+          - not_null
+          - numeric_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+                inclusive_min: false
       - name: cumulative_gross_revenue_share
         description: 到這個商品為止（含自己）的累積營收占比（0–1），最後一名為 1
         data_tests:
           - not_null
+          - numeric_range:
+              arguments:
+                min_value: 0
+                max_value: 1
+                inclusive_min: false
       - name: abc_class
         data_tests:
           - not_null
