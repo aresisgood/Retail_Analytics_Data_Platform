@@ -25,23 +25,23 @@ select
     _loaded_at as loaded_at,
 
     -- 文字欄位
-    nullif(trim("Invoice"), '') as invoice_no,
+    nullif(trim({{ adapter.quote('Invoice') }}), '') as invoice_no,
     -- 轉大寫：來源有 173 個小寫代碼（85123a），其中 172 個也有大寫版本（85123A），是同一個商品。
     -- 不轉的話 dim_product 會把同一商品拆成兩列，ABC 分級與商品排行都會失真（docs/spec.md）
-    upper(nullif(trim("StockCode"), '')) as stock_code,
-    nullif(trim("Description"), '') as description,
+    upper(nullif(trim({{ adapter.quote('StockCode') }}), '')) as stock_code,
+    nullif(trim({{ adapter.quote('Description') }}), '') as description,
     -- 上游若經過試算表，客戶編號可能變成 '17850.0'，去掉小數點後的 0
-    nullif(regexp_replace(trim("Customer ID"), '[.]0+$', ''), '') as customer_id,
-    nullif(trim("Country"), '') as country,
+    nullif(regexp_replace(trim({{ adapter.quote('Customer ID') }}), '[.]0+$', ''), '') as customer_id,
+    nullif(trim({{ adapter.quote('Country') }}), '') as country,
 
     -- 數字與時間
-    {{ cast_or_null('"Quantity"', 'integer', integer_pattern) }} as quantity,
-    "Quantity" as quantity_raw,
+    {{ cast_or_null(adapter.quote('Quantity'), 'integer', integer_pattern) }} as quantity,
+    {{ adapter.quote('Quantity') }} as quantity_raw,
 
-    {{ cast_or_null('"InvoiceDate"', 'timestamp', timestamp_pattern) }} as invoice_date,
-    "InvoiceDate" as invoice_date_raw,
+    {{ cast_or_null(adapter.quote('InvoiceDate'), 'timestamp', timestamp_pattern) }} as invoice_date,
+    {{ adapter.quote('InvoiceDate') }} as invoice_date_raw,
 
-    {{ cast_or_null('"Price"', 'numeric', decimal_pattern) }} as unit_price,
-    "Price" as unit_price_raw
+    {{ cast_or_null(adapter.quote('Price'), 'numeric', decimal_pattern) }} as unit_price,
+    {{ adapter.quote('Price') }} as unit_price_raw
 
 from source

@@ -72,8 +72,8 @@ unknown_member as (
 
     select
         {{ customer_key('null') }} as customer_key,
-        cast(null as text) as customer_id,
-        cast(null as text) as country,
+        cast(null as {{ dbt.type_string() }}) as customer_id,
+        cast(null as {{ dbt.type_string() }}) as country,
         cast(null as date) as first_purchase_date,
         cast(null as date) as last_purchase_date
 

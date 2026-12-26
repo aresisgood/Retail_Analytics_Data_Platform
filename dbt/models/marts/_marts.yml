@@ -270,10 +270,10 @@ unit_tests:
       - input: this
         format: sql
         rows: |
-          select 'a.csv:1' as raw_row_id, timestamptz '2026-01-01 00:00:00' as loaded_at, 's.csv:1' as matched_sales_key, 2 as days_to_cancel
-          union all select 'a.csv:2', timestamptz '2026-01-01 00:00:00', 's.csv:2', 1
-          union all select 'a.csv:3', timestamptz '2026-01-01 00:00:00', null, null
-          union all select 'a.csv:4', timestamptz '2026-01-01 00:00:00', null, null
+          select 'a.csv:1' as raw_row_id, cast('2026-01-01 00:00:00' as timestamp) as loaded_at, 's.csv:1' as matched_sales_key, 2 as days_to_cancel
+          union all select 'a.csv:2', cast('2026-01-01 00:00:00' as timestamp), 's.csv:2', 1
+          union all select 'a.csv:3', cast('2026-01-01 00:00:00' as timestamp), null, null
+          union all select 'a.csv:4', cast('2026-01-01 00:00:00' as timestamp), null, null
     expect:
       rows:
         - {raw_row_id: "a.csv:2", matched_sales_key: "s.csv:9"}

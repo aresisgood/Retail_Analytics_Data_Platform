@@ -47,7 +47,7 @@ with reference as (
     select cast('{{ var("rfm_reference_date") }}' as date) as reference_date
     {%- else -%}
     -- 預設：資料最後一天的隔天，最後一天有買的客戶 Recency = 1，不會是 0
-    select cast(max(full_date) + 1 as date) as reference_date
+    select cast({{ dbt.dateadd('day', 1, 'max(full_date)') }} as date) as reference_date
     from {{ ref('dim_date') }}
     {%- endif %}
 
@@ -115,7 +115,8 @@ customer_metrics as (
         customer_sales.customer_key,
         reference.reference_date,
         customer_sales.last_purchase_date,
-        reference.reference_date - customer_sales.last_purchase_date as recency_days,
+        {{ dbt.datediff('customer_sales.last_purchase_date', 'reference.reference_date', 'day') }}
+            as recency_days,
         customer_sales.frequency,
         customer_sales.gross_revenue
         - coalesce(customer_cancellations.cancelled_revenue, 0) as net_revenue
@@ -173,7 +174,11 @@ select
     cast(floor((scored.net_revenue_rank - 1) * 10.0 / scored.customer_count) + 1 as integer)
         as net_revenue_decile,
     -- 例如 '545'：Dashboard 上一眼看出三項分數
-    concat(scored.r_score, scored.f_score, scored.m_score) as rfm_cell,
+    {{ dbt.concat([
+        "cast(scored.r_score as " ~ dbt.type_string() ~ ")",
+        "cast(scored.f_score as " ~ dbt.type_string() ~ ")",
+        "cast(scored.m_score as " ~ dbt.type_string() ~ ")"
+    ]) }} as rfm_cell,
     matched_rules.segment
 from scored
 inner join {{ ref('dim_customer') }} as dim_customer

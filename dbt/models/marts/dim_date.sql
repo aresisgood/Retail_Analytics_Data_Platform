@@ -11,8 +11,8 @@
 -- 涵蓋範圍取所有日期可解析的原始列（含被拒絕的列）：問的是「來源有送資料的期間」，
 -- 不是「有銷售的期間」。
 --
--- 已知取捨：generate_series 與 to_char 只有 Postgres 有。第二階段搬到 BigQuery 時
--- 改用 GENERATE_DATE_ARRAY 與 FORMAT_DATE，只動這個模型。
+-- 跨資料庫處理（ADR 0002）：日期序列、月份名稱、ISO 週次與星期包裝於 macros/date_utils.sql，
+-- 月初與月底使用 dbt 內建跨資料庫 macro（dbt.date_trunc、dbt.last_day）。
 
 with routed as (
 
@@ -37,11 +37,11 @@ date_spine as (
         data_coverage.first_data_date,
         data_coverage.last_data_date
     from data_coverage
-    cross join generate_series(
-        data_coverage.first_data_date,
-        data_coverage.last_data_date,
-        interval '1 day'
-    ) as calendar_day
+    cross join {{ generate_date_series(
+        'data_coverage.first_data_date',
+        'data_coverage.last_data_date',
+        'calendar_day'
+    ) }}
 
 ),
 
@@ -49,8 +49,8 @@ with_month_bounds as (
 
     select
         *,
-        cast(date_trunc('month', full_date) as date) as month_start,
-        cast(date_trunc('month', full_date) + interval '1 month' - interval '1 day' as date) as month_end
+        cast({{ dbt.date_trunc('month', 'full_date') }} as date) as month_start,
+        {{ dbt.last_day('full_date', 'month') }} as month_end
     from date_spine
 
 )
@@ -61,14 +61,14 @@ select
     cast(extract(year from full_date) as integer) as year,
     cast(extract(quarter from full_date) as integer) as quarter,
     cast(extract(month from full_date) as integer) as month,
-    to_char(full_date, 'FMMonth') as month_name,
+    {{ month_name('full_date') }} as month_name,
     -- 月份的第一天（例如 2010-12-01）：月度 marts 以它當「月份」，月份的算法只寫在這裡
     month_start,
     -- ISO 週：週一開始；年初幾天可能屬於前一年的最後一週
-    cast(extract(week from full_date) as integer) as iso_week,
+    {{ iso_week('full_date') }} as iso_week,
     cast(extract(day from full_date) as integer) as day,
     -- ISO 星期：1 = 週一 … 7 = 週日
-    cast(extract(isodow from full_date) as integer) as day_of_week,
-    extract(isodow from full_date) in (6, 7) as is_weekend,
+    {{ iso_day_of_week('full_date') }} as day_of_week,
+    {{ iso_day_of_week('full_date') }} in (6, 7) as is_weekend,
     month_start >= first_data_date and month_end <= last_data_date as is_complete_month
 from with_month_bounds

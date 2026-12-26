@@ -38,7 +38,7 @@ cancellations_by_country as (
 countries as (
 
     select country from sales_by_country
-    union
+    union distinct
     select country from cancellations_by_country
 
 ),

@@ -194,11 +194,11 @@ unit_tests:
     expect:
       rows:
         # 參考日 = 資料最後一天（12/09）的隔天 = 12/10
-        - {customer_id: "1001", recency_days: 1, frequency: 5, net_revenue: "500.00", r_score: 5, f_score: 5, m_score: 5, segment: "VIP"}
-        - {customer_id: "1002", recency_days: 9, frequency: 3, net_revenue: "30.00", r_score: 4, f_score: 3, m_score: 1, segment: "Loyal"}
-        - {customer_id: "1003", recency_days: 39, frequency: 1, net_revenue: "300.00", r_score: 3, f_score: 1, m_score: 4, segment: "Potential"}
-        - {customer_id: "1004", recency_days: 70, frequency: 4, net_revenue: "200.00", r_score: 2, f_score: 4, m_score: 3, segment: "At Risk"}
-        - {customer_id: "1005", recency_days: 100, frequency: 2, net_revenue: "80.00", r_score: 1, f_score: 2, m_score: 2, segment: "Lost"}
+        - {customer_id: "1001", recency_days: 1, frequency: 5, net_revenue: "500.00", r_score: 5, f_score: 5, m_score: 5, rfm_cell: "555", segment: "VIP"}
+        - {customer_id: "1002", recency_days: 9, frequency: 3, net_revenue: "30.00", r_score: 4, f_score: 3, m_score: 1, rfm_cell: "431", segment: "Loyal"}
+        - {customer_id: "1003", recency_days: 39, frequency: 1, net_revenue: "300.00", r_score: 3, f_score: 1, m_score: 4, rfm_cell: "314", segment: "Potential"}
+        - {customer_id: "1004", recency_days: 70, frequency: 4, net_revenue: "200.00", r_score: 2, f_score: 4, m_score: 3, rfm_cell: "243", segment: "At Risk"}
+        - {customer_id: "1005", recency_days: 100, frequency: 2, net_revenue: "80.00", r_score: 1, f_score: 2, m_score: 2, rfm_cell: "122", segment: "Lost"}
 
   - name: mart_customer_rfm_uses_net_revenue_and_ties_share_score
     description: >

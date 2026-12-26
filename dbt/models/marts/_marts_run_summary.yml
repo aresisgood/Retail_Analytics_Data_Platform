@@ -63,8 +63,8 @@ unit_tests:
         format: sql
         rows: |
           select
-              cast(null as text) as raw_row_id,
-              cast(null as text) as match_status,
+              nullif('', '') as raw_row_id,
+              nullif('', '') as match_status,
               cast(null as numeric) as cancelled_amount
           where false
       - input: ref('rejected_transactions')

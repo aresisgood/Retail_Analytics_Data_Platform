@@ -29,9 +29,9 @@ months as (
 
     select
         month_start,
-        -- 同一個月的每一天 is_complete_month 都相同，bool_and 只是把它收成一列
+        -- 同一個月的每一天 is_complete_month 都相同，跨資料庫 macro（macros/bool_and.sql）把它收成一列
         -- （mart_cohort_retention 用同一種寫法）
-        bool_and(is_complete_month) as is_complete_month
+        {{ bool_and('is_complete_month') }} as is_complete_month
     from dates
     group by month_start
 
