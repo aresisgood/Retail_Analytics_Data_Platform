@@ -36,6 +36,7 @@ class RunStatus(StrEnum):
     SUCCESS = "SUCCESS"
     FAILED = "FAILED"
 
+
 # dbt 的拒絕原因碼，依 spec 的判斷順序排列（int_transactions_routed）。
 # Python 這一側只在這裡定義一次：下面的欄位清單、audit 表的 DDL、report 的表格都從它衍生。
 # 判斷規則本身只在 dbt；兩邊的清單是否一致由 tests/test_reason_codes.py 把關。
