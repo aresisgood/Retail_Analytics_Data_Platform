@@ -76,7 +76,8 @@ flowchart LR
 
 - **來源資料集（Source Dataset）**：UCI Machine Learning Repository — *Online Retail II*（英國線上禮品零售商真實交易明細）
 - **出處引用**：Chen, D. (2012). *Online Retail II* [Dataset]. UCI Machine Learning Repository. <https://doi.org/10.24432/C5CG6D>
-- **授權條款**：**CC BY 4.0**（Creative Commons Attribution 4.0 International）
+- **資料集授權條款**：**CC BY 4.0**（Creative Commons Attribution 4.0 International）
+- **本專案程式碼授權**：**MIT License**（詳見 [LICENSE](LICENSE)）
 - **資料管理與組裝原則**：
   - 原始 `.xlsx` 與切出的每日批次檔皆列於 `.gitignore`，不提交進 Git；透過 `uv run python -m retail_platform.download_dataset`（或單一 Docker 指令）自動下載、解壓並印出 SHA-256。
   - 來源活頁簿包含兩個工作表（`Year 2009-2010` 與 `Year 2010-2011`），兩表重疊的日期由來源模擬器統一採後面工作表組裝；單一工作表內的重複列則原封不動保留交由 Pipeline 處理（來源實測紀錄見 [docs/source-profile.md](docs/source-profile.md)）。
@@ -452,6 +453,7 @@ docker compose up -d warehouse
 uv run python -m retail_platform.download_dataset
 uv run python -m retail_platform.source_simulator   # 切成每日批次檔，放到 data/landing/
 uv run python -m retail_platform.pipeline           # Pipeline Run：Loader → dbt build
+uv run python -m retail_platform.pipeline --start 2010-12-01 --end 2010-12-07  # 指定日期區間 backfill
 uv run python -m retail_platform.reproduce          # 或：上面三步一次做完並印出 Run Summary
 uv run pytest                                       # 需要 warehouse 正在執行
 uv run python -m retail_platform.report             # 重新產生 docs/run-summary.md
@@ -481,9 +483,9 @@ uv run --group bigquery dbt build --target bigquery --project-dir dbt --profiles
 
 | 測試 Seam | 工具與規模 | 主要覆蓋情境 |
 |---|---|---|
-| **1. 端到端 Pipeline Seam** | `pytest` + 真實 Postgres（含在 95 個 pytest 內） | `test_pipeline.py`（全原因碼路由、異常追溯、訪客與星狀模型 join、取消歸屬與對應）；**`test_idempotency.py`**（同一組檔案跑兩次 marts 完全相同、修改單檔只改該檔結果、晚到取消、跨檔連鎖變動、全數比對 incremental = full-refresh）；`test_kpi_marts.py`、`test_customer_marts.py`、`test_product_marts.py`、`test_run_summary.py`、`test_daily.py`、`test_reproduce.py`、`test_findings.py`、`test_ci_fixtures.py`、`test_reason_codes.py` |
-| **2. Loader 與來源模擬器 Seam** | `pytest` + 真實 Postgres（含在 95 個 pytest 內） | `test_loader.py`（原樣文字載入、穩定 Raw Row ID、未變更檔 SKIPPED、變更檔原子重載、`SCHEMA_MISMATCH`、`LOAD_ERROR` 回滾、append-only Load Log、`date_range` 篩選）；`test_source_simulator.py`（切檔、工作表重疊規則、確定性輸出） |
-| **3. dbt 模型 Seam** | **20 個 dbt Unit Tests ＋ 193 個 dbt Data Tests**（7 個 Singular SQL Tests ＋ 186 個 Schema 約束） | **Unit Tests**：staging 轉型與大寫正規化、拒絕優先順序、取消對應、維度更新規則、incremental 篩選、RFM 五分位與 `rfm_reference_date`、Cohort、回購率、MoM 不完整月份排除、ABC 邊界與變數門檻、取消天數分組與 warmup、Run Summary 零分母處理。<br>**Data Tests**：`unique`、`not_null`、`relationships`、`accepted_values` 與 7 個跨表不變式（每列唯一去向、Run Summary 列數守恆、全期間 KPI 等於月度加總、非商品 seed 全大寫、RFM 覆蓋 125 種組合、Cohort 第 0 個月必為 100%、取消原訂單欄位僅出現於 MATCHED） |
+| **1. 端到端 Pipeline Seam** | `pytest` + 真實 Postgres（含在 115 個 pytest 內） | `test_pipeline.py`（全原因碼路由、異常追溯、訪客與星狀模型 join、取消歸屬與對應）；**`test_idempotency.py`**（同一組檔案跑兩次 marts 完全相同、修改單檔只改該檔結果、晚到取消、跨檔連鎖變動、全數比對 incremental = full-refresh）；`test_kpi_marts.py`、`test_customer_marts.py`、`test_product_marts.py`、`test_run_summary.py`、`test_daily.py`、`test_reproduce.py`、`test_findings.py`、`test_ci_fixtures.py`、`test_reason_codes.py`、`test_numeric_range_tests.py`（14 項數值範圍紅綠燈驗證）、`test_bigquery_target.py`（BigQuery 設定隔離與跨庫 SQL 離線編譯）、`test_test_environment.py` |
+| **2. Loader 與來源模擬器 Seam** | `pytest` + 真實 Postgres（含在 115 個 pytest 內） | `test_loader.py`（原樣文字載入、穩定 Raw Row ID、未變更檔 SKIPPED、變更檔原子重載、`SCHEMA_MISMATCH`、`LOAD_ERROR` 回滾、append-only Load Log、`date_range` 篩選）；`test_source_simulator.py`（切檔、工作表重疊規則、確定性輸出） |
+| **3. dbt 模型 Seam** | **20 個 dbt Unit Tests ＋ 211 個 dbt Data Tests**（7 個 Singular SQL Tests ＋ 204 個 Schema／Generic 約束；連同 2 Seeds、21 模型合計 `dbt build` `PASS=254`） | **Unit Tests**：staging 轉型與大寫正規化、拒絕優先順序、取消對應、維度更新規則、incremental 篩選、RFM 五分位與 `rfm_reference_date`、Cohort、回購率、MoM 不完整月份排除、ABC 邊界與變數門檻、取消天數分組與 warmup、Run Summary 零分母處理。<br>**Data Tests**：`unique`、`not_null`、`relationships`、`accepted_values`、自訂 generic tests（`numeric_range` 數值範圍、`unique_combination` 複合主鍵）與 7 個跨表不變式（每列唯一去向、Run Summary 列數守恆、全期間 KPI 等於月度加總、非商品 seed 全大寫、RFM 覆蓋 125 種組合、Cohort 第 0 個月必為 100%、取消原訂單欄位僅出現於 MATCHED） |
 
 ### CI 流程（[.github/workflows/ci.yml](.github/workflows/ci.yml)）
 
@@ -491,8 +493,8 @@ uv run --group bigquery dbt build --target bigquery --project-dir dbt --profiles
 
 1. **`lint` job**：`uv run ruff check .` 與 `uv run ruff format --check .`
 2. **`test` job**（啟動 PostgreSQL 16 service container）：
-   - `uv run pytest`（完整 95 個測試，使用獨立測試資料庫 `retail_test`）
-   - `uv run python -m retail_platform.pipeline --landing tests/fixtures/ci_landing`（對涵蓋全部原因碼與取消情境的合成批次檔執行完整 Loader + `dbt build`）
+   - `uv run pytest`（共 115 個測試，使用獨立測試資料庫 `retail_test`；預設 Postgres 環境 112 passed, 3 skipped，跳過需選用 `bigquery` 依賴群組的 3 個跨庫編譯測試）
+   - `uv run python -m retail_platform.pipeline --landing tests/fixtures/ci_landing`（對涵蓋全部原因碼與取消情境的合成批次檔執行完整 Loader + `dbt build`，驗證 `PASS=254`）
 
 ### 本機執行測試指令
 
@@ -502,6 +504,7 @@ uv run ruff check .
 uv run ruff format --check .
 uv run pytest
 uv run python -m retail_platform.pipeline --landing tests/fixtures/ci_landing
+uv run --group bigquery pytest tests/test_bigquery_target.py   # 選用：驗證 BigQuery 離線 SQL 編譯
 ```
 
 ---
@@ -532,7 +535,7 @@ uv run python -m retail_platform.pipeline --landing tests/fixtures/ci_landing
 │   │   ├── staging/                 # stg_retail_transactions（view）
 │   │   ├── intermediate/            # int_transactions_routed、int_cancellations_matched（table）
 │   │   └── marts/                   # 5 張 Star Schema + 3 張品質稽核 + 10 張分析 marts（共 21 模型）
-│   └── tests/                       # 7 個跨表不變式 singular SQL tests 與 generic numeric_range test
+│   └── tests/                       # 7 個跨表不變式 singular SQL tests 與 2 個自訂 generic tests（numeric_range、unique_combination）
 ├── docs/
 │   ├── adr/                         # 架構決策紀錄（ADR 0001–0007）
 │   ├── bigquery.md                  # Phase 2 BigQuery Target 設定、來源表準備與驗證指南
@@ -541,8 +544,8 @@ uv run python -m retail_platform.pipeline --landing tests/fixtures/ci_landing
 │   ├── run-summary.md               # 自動產出的 Run Summary 與 Headline KPIs
 │   ├── key-findings.template.md     # Key Findings 作者撰寫模板（禁止手寫統計數字）
 │   └── key-findings.md              # 自動產出的五大商業問題量化結論
-├── src/retail_platform/             # Python 套件：download_dataset、source_simulator、loader、pipeline、daily、run_summary、report、findings、reproduce
-├── tests/                           # 95 個 pytest（Loader、來源模擬器、端到端 Pipeline、Idempotency、每日進入點）
+├── src/retail_platform/             # Python 套件：download_dataset、source_schema、source_simulator、loader、pipeline、daily、run_summary、report、findings、reproduce
+├── tests/                           # 115 個 pytest（Loader、來源模擬器、端到端 Pipeline、Idempotency、數值範圍檢核、每日進入點、BigQuery 跨庫編譯）
 ├── CONTEXT.md                       # 領域詞彙表（Ubiquitous Language）
 ├── Dockerfile                       # Pipeline 執行環境映像
 ├── docker-compose.yml               # warehouse、pipeline、docs、airflow 服務編排
