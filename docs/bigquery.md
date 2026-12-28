@@ -184,5 +184,5 @@ uv run --group bigquery pytest tests/test_bigquery_target.py
 | 驗證項目 | 狀態 | 日期 | 摘要 |
 |---|---|---|---|
 | `dbt parse --target bigquery` + `dbt compile --target bigquery`（離線） | 通過 | 2026/12/26 | `uv run --group bigquery pytest tests/test_bigquery_target.py` 6/6 通過；全數 21 模型與所有 data tests 編譯為 BigQuery SQL 且無 Postgres 語法殘留 |
-| 本機 PostgreSQL 迴歸與零 GCP 憑證隔離 | 通過 | 2026/12/28 | `uv sync --locked` 移除 44 個 BigQuery 相關套件；完整 `ruff`、`pytest`（2026/12/26 全套 112 passed, 3 skipped；2026/12/28 修正 `assert_rfm_rules_cover_every_score.sql` 後 `test_bigquery_target` + `test_ci_fixtures` 全綠） |
+| 本機 PostgreSQL／Docker 迴歸與零 GCP 憑證隔離 | 通過 | 2026/12/28 | `uv sync --locked` 移除 44 個 BigQuery 相關套件；完整 `ruff`、`pytest`（112 passed, 3 skipped）與 `docker compose run --rm --build pipeline`（完整 1,044,848 列資料集、`PASS=254 WARN=0 ERROR=0 SKIP=0`）全綠 |
 | BigQuery Sandbox 雲端實跑 `dbt build --target bigquery` | 通過 | 2026/12/28 | BigQuery Sandbox（`US`、免綁帳單）載入 `tests/fixtures/ci_landing`（3 檔 23 列），`dbt debug --target bigquery` 通過；`dbt build --target bigquery --full-refresh` 耗時 137.23 秒，**`PASS=254 WARN=0 ERROR=0 SKIP=0`**（2 seeds、1 view、18 tables、2 incremental、211 data tests、20 unit tests 全數通過）；`run_summary_metrics` 與 `mart_kpi_overall` 全欄位數值與本機 PostgreSQL 逐欄完全一致 |
