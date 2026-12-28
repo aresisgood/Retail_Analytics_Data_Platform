@@ -23,6 +23,23 @@ every_combination as (
     cross join scores as f
     cross join scores as m
 
+),
+
+-- 先用 INNER JOIN 找出有被任一規則涵蓋的組合，再用等號 LEFT JOIN 找缺漏：
+-- 避免在 WHERE NOT EXISTS 內放純範圍條件（BigQuery 不允許無等號條件的 LEFT ANTISEMI JOIN），
+-- 同時確保 seed 為空時仍會回傳全部 125 筆缺漏而失敗。
+covered_combinations as (
+
+    select distinct
+        every_combination.r_score,
+        every_combination.f_score,
+        every_combination.m_score
+    from every_combination
+    inner join {{ ref('rfm_segment_rules') }} as rules
+        on every_combination.r_score between rules.r_min and rules.r_max
+        and every_combination.f_score between rules.f_min and rules.f_max
+        and every_combination.m_score between rules.m_min and rules.m_max
+
 )
 
 select
@@ -30,10 +47,8 @@ select
     every_combination.f_score,
     every_combination.m_score
 from every_combination
-where not exists (
-    select 1
-    from {{ ref('rfm_segment_rules') }} as rules
-    where every_combination.r_score between rules.r_min and rules.r_max
-        and every_combination.f_score between rules.f_min and rules.f_max
-        and every_combination.m_score between rules.m_min and rules.m_max
-)
+left join covered_combinations
+    on every_combination.r_score = covered_combinations.r_score
+    and every_combination.f_score = covered_combinations.f_score
+    and every_combination.m_score = covered_combinations.m_score
+where covered_combinations.r_score is null

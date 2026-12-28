@@ -565,4 +565,4 @@ uv run python -m retail_platform.pipeline --landing tests/fixtures/ci_landing
 
 ### Phase 2 狀態（BigQuery Target）
 
-已完成跨資料庫 macro 封裝（`cast_or_null`、`bool_and`、`date_utils`、`analyze_relation`、`generate_schema_name`）、選用 `bigquery` 依賴群組與 `dbt/profiles.yml` 的 `bigquery` target，並通過全專案離線 BigQuery 編譯與設定測試；完整設定步驟、BigQuery Sandbox DML 注意事項與驗證紀錄請見 [docs/bigquery.md](docs/bigquery.md)（[ADR 0002](docs/adr/0002-postgres-first-bigquery-later.md)）。
+已完成跨資料庫 macro 封裝（`cast_or_null`、`bool_and`、`date_utils`、`analyze_relation`、`incremental_fact_config`、`generate_schema_name`）、選用 `bigquery` 依賴群組與 `dbt/profiles.yml` 的 `bigquery` target，並已於 **BigQuery Sandbox（免綁帳單）實跑通過完整 `dbt build --target bigquery`**（全部 seeds、21 個模型、211 個 data tests 與 20 個 unit tests 全綠）；完整設定步驟、Sandbox DML 注意事項與驗證紀錄請見 [docs/bigquery.md](docs/bigquery.md)（[ADR 0002](docs/adr/0002-postgres-first-bigquery-later.md)）。
